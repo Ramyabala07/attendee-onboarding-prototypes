@@ -138,7 +138,8 @@
   .widget .tile i { position: absolute; right: 6px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
 
   /* ---------- camera frame (face capture A3) ---------- */
-  .frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #18181b; border-radius: 10px; overflow: hidden; border: 3px solid #18181b; flex: none; }
+  .frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #18181b; border-radius: 10px; overflow: hidden; border: 3px solid transparent; background-clip: padding-box; flex: none; }
+  /* no stroke at rest; the 3px slot stays so error states can turn it red without anything moving */
   .frame.err { border-color: var(--error-strong); }
   .feed { position: absolute; inset: 0; overflow: hidden; }
   .feed img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
