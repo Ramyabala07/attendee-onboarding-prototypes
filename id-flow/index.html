@@ -191,9 +191,9 @@
   .geo .ts-editable__helper, .geo [class*=helper] { white-space: nowrap; }
   .optcard:hover { background: var(--bg-muted); border-color: var(--border-strong); }
   .optcard:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-  .optcard.sel { cursor: default; padding: 8px 8px 8px 16px; min-height: 54px; background: var(--bg-surface); border-color: var(--border-strong); box-shadow: 0 0 0 1px var(--border-strong); }
-  .optcard.sel:hover { background: var(--bg-surface); border-color: var(--border-strong); }
-  .optcard.sel .p3 { color: var(--text-secondary); }
+  .optcard.sel { cursor: default; padding: 8px 8px 8px 16px; min-height: 54px; background: var(--bg-accent); border-color: var(--border-accent); color: var(--interactive-link); box-shadow: none; }
+  .optcard.sel:hover { background: var(--bg-accent); border-color: var(--border-accent); }
+  .optcard.sel .p3, .optcard.sel .l1 { color: var(--interactive-link); }
   .optcard.sel { align-items: center; padding: 8px; padding-left: 16px; }
   .optcard .selmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
   .optcard.sel > .ts-btn, .optcard.sel > button { flex: none; margin-left: auto; }
