@@ -70,8 +70,13 @@
   .rcheck { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 196px; }
   .rart { position: relative; width: 196px; height: 172px; flex: none; margin-bottom: 0; }
   .rart img { position: absolute; max-width: none; }
+  /* the scan band and its line sweep down the front card and back up while the proctor reviews */
+  .rart .scanner { position: absolute; left: 0; right: 0; top: 0; height: 100%; animation: idscan 2.4s var(--ease-in-out) infinite alternate; }
   .rart .scan { position: absolute; left: 0.72%; right: 4.99%; top: 11.8%; bottom: 67.03%; background: var(--yellow-primary); opacity: .15; }
   .rart .scanline { position: absolute; left: 1.03%; right: 4.68%; top: 11.8%; bottom: 86.27%; background: var(--yellow-text); }
+  @keyframes idscan { from { transform: translateY(0); } to { transform: translateY(64px); } }
+  @media (prefers-reduced-motion: reduce) { .rart .scanner { animation: none; } }
+  .rart .okbadge { position: absolute; right: 30px; top: 4px; width: 44px; height: 44px; border-radius: 50%; background: var(--success-strong); color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px var(--bg-surface); }
   .zoomview { width: 100%; display: flex; flex-direction: column; gap: 8px; align-items: center; }
   .zoomview .frame { width: 480px; max-width: 100%; }
   .camart { position: relative; width: 168px; height: 140px; flex: none; }
@@ -544,15 +549,17 @@ function useScreens(ctx, set, go, cam) {
     /* with a proctor in the loop the screen moves on by itself, so the reserved button slot holds still */
     reserveCta: !!ctx.proctor,
     actions: ctx.proctor ? undefined : [{ label: 'Continue', onClick: () => go('connect') }] });
-  S.proctorWait = () => ({ footer: 'help', title: 'Verifying your photo ID...',
-    body: <div className="review">
-      <p className="p1" style={{ margin: 0, color: 'var(--text-primary)', maxWidth: 430 }}>A proctor is reviewing your {N}. This usually takes a few minutes. Keep this screen open.</p>
+  const reviewBody = (done) => <div className="review">
+      <p className="p1" style={{ margin: 0, color: 'var(--text-primary)', maxWidth: 430 }}>{done ? 'Continue with the next steps on your connected device.' : `A proctor is reviewing your ${N}. This usually takes a few minutes. Keep this screen open.`}</p>
       <div className="rcheck" role="status">
-        <div className="rart" aria-hidden="true"><img src="figma/review-id.svg" width="164.663" height="158.739" alt="" style={{ left: 15.73, top: 0 }} /><i className="scan" /><i className="scanline" /></div>
+        <div className="rart" aria-hidden="true"><img src="figma/review-id.svg" width="164.663" height="158.739" alt="" style={{ left: 15.73, top: 0 }} />
+          {done ? <span className="okbadge"><Icon name="check" size={24} /></span> : <span className="scanner"><i className="scan" /><i className="scanline" /></span>}</div>
         <p className="p1" style={{ margin: 0, color: 'var(--text-primary)', lineHeight: '22px' }}>Photo ID Check</p>
-        <Chip color="blue">Under Review</Chip>
+        {done ? <Chip color="green">Passed</Chip> : <Chip color="blue">Under Review</Chip>}
       </div>
-    </div> });
+    </div>;
+  S.proctorWait = () => ({ footer: 'help', title: 'Verifying your photo ID...', body: reviewBody(false) });
+  S.proctorDone = () => ({ footer: 'help', title: 'Your checks are verified', body: reviewBody(true) });
 
   S.capfail = (p) => {
     const bad = (type.back ? ['front', 'back'] : ['front']).filter(k => p[k]); const both = bad.length > 1;
@@ -666,7 +673,8 @@ const LIST = [
   ]],
   ['Proctor reviews the ID', [
     ['submitted', 'ID submitted, proctor next', 'With a proctor in the loop there is no Continue button: after a moment the screen moves on by itself.', { proctor: 1 }],
-    ['proctorWait', 'Waiting for the proctor', 'Attendee “In Review” screen (20332:63099), with the photo ID check only.', { proctor: 1 }],
+    ['proctorWait', 'Waiting for the proctor', 'Attendee “In Review” screen (20332:63099), with the photo ID check only. The scan line sweeps the ID; after a few seconds the proctor approves it.', { proctor: 1 }],
+    ['proctorDone', 'ID verified', 'The chip turns to Passed and a check replaces the scan line. The candidate carries on from the connected device.', { proctor: 1 }],
   ]],
   ['Problems found after submitting', [
     ['capfail', 'Both sides: cut off and blurry', 'Checks run when Submit ID is pressed, never during capture. Each failed side gets a red frame and its reason; Retake photos takes both again, then returns to the review.', { front: 'cutoff', back: 'blur' }],
@@ -727,6 +735,7 @@ function App() {
     navigator.mediaDevices?.getUserMedia({ video: true }).then(setStream).catch(err => go(err.name === 'NotAllowedError' ? 'camblocked' : err.name === 'NotReadableError' ? 'caminuse' : 'camnone'));
   }, [ctx.realCam]);
   /* camera start, live tips, then automatic capture (paused on a camera that faces away) */
+  useEffect(() => { if (screen !== 'proctorWait') return; const t = setTimeout(() => go('proctorDone'), 6000); return () => clearTimeout(t); }, [screen]);
   useEffect(() => { if (screen !== 'submitted' || !ctx.proctor) return; const t = setTimeout(() => go('proctorWait'), 2500); return () => clearTimeout(t); }, [screen, ctx.proctor]);
   useEffect(() => { if (screen !== 'camloading' || !params.auto) return; const t = setTimeout(() => go('capture', { side: ctx.side, auto: true }), 1400); return () => clearTimeout(t); }, [screen, params]);
   useEffect(() => {
