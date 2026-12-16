@@ -196,8 +196,11 @@
   .optcard .selrow { display: flex; gap: 12px; align-items: center; min-height: 36px; }
   .optcard.withregion { padding-bottom: 12px; }
   .optcard .selrow > span.txt { display: flex; flex-direction: column; gap: 4px; flex: 1; }
-  .optcard .selregion { flex: none; width: 150px; color: var(--text-primary); border-bottom: 1px solid var(--border-strong); }
+  .optcard .selrow > span.txt { flex: 0 1 auto; min-width: 0; }
+  .optcard .selregion { flex: 1 0 auto; margin-left: auto; width: 232px; color: var(--text-primary); }
   .optcard .selregion * { color: var(--text-primary); }
+  .optcard .selregion .ts-editable__label { white-space: nowrap; overflow: visible; }
+  .optcard.sel:has(.selregion) { padding-top: 10px; padding-bottom: 10px; }
   .optcard > span.txt { display: flex; flex-direction: column; gap: 4px; flex: 1; }
   .optcard .chev { color: var(--text-subtle); display: flex; }
   /* Figma icons as masks, so they take the text colour in light and dark */
@@ -528,7 +531,7 @@ function useScreens(ctx, set, go, cam) {
           return <div key={t.value} className="optcard sel" aria-current="true">
             <div className="selrow">
               <MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3">{t.description}</span></span>
-              {t.needsRegion && <div className="selregion"><EditableData type="select" label="" aria-label="Issuing Region / Subdivision / State" placeholder={`Select ${c.region.toLowerCase()}`}
+              {t.needsRegion && <div className="selregion"><EditableData type="select" label="Issuing Region / Subdivision / State" placeholder={`Select ${c.region.toLowerCase()}`}
                 value={ctx.state || ''} onValueChange={v => set({ state: v })} options={c.states.map(([value, label]) => ({ value, label }))} /></div>}
               <Button variant="primary" disabled={!ready} onClick={() => { set({ idType: t.value }); ctx.allowUpload ? go('method') : go('camloading', { side: 'front', auto: true }); }}>{ctx.allowUpload ? 'Continue' : 'Capture'}</Button>
             </div>
