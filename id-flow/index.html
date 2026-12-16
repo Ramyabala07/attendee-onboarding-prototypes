@@ -192,6 +192,11 @@
   .optcard.sel { cursor: default; padding: 8px 8px 8px 16px; min-height: 54px; background: var(--bg-accent); border-color: var(--border-accent); color: var(--interactive-link); }
   .optcard.sel:hover { background: var(--bg-accent); border-color: var(--border-accent); }
   .optcard.sel .p3 { color: var(--interactive-link); }
+  .optcard.sel { flex-direction: column; align-items: stretch; gap: 0; }
+  .optcard .selrow { display: flex; gap: 12px; align-items: center; min-height: 36px; }
+  .optcard.withregion { padding-bottom: 12px; }
+  .optcard .selrow > span.txt { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .optcard .selregion { margin: 8px 0 0 32px; color: var(--text-primary); }
   .optcard > span.txt { display: flex; flex-direction: column; gap: 4px; flex: 1; }
   .optcard .chev { color: var(--text-subtle); display: flex; }
   /* Figma icons as masks, so they take the text colour in light and dark */
@@ -248,6 +253,15 @@ const COUNTRIES = [
   { value: 'ae', label: '🇦🇪  United Arab Emirates', region: 'Emirate', states: [['ad', 'Abu Dhabi'], ['du', 'Dubai'], ['sh', 'Sharjah'], ['aj', 'Ajman']] },
   { value: 'ca', label: '🇨🇦  Canada', region: 'Province', states: [['ab', 'Alberta'], ['bc', 'British Columbia'], ['on', 'Ontario'], ['qc', 'Quebec']] },
 ];
+/* ID types accepted per country; needsRegion: the ID is issued by a state, province or emirate, so ask which one */
+const COUNTRY_IDS = {
+  us: [{ value: 'dl', needsRegion: true }, { value: 'passport' }, { value: 'national', label: 'State ID Card', noun: 'state ID card', description: 'Issued by your state', needsRegion: true }],
+  in: [{ value: 'passport' }, { value: 'national', label: 'Aadhaar Card', noun: 'Aadhaar card', description: 'Issued by the Government of India' }, { value: 'dl', needsRegion: true }],
+  uk: [{ value: 'passport' }, { value: 'dl', description: 'Issued by the DVLA or DVA' }],
+  ae: [{ value: 'passport' }, { value: 'national', label: 'Emirates ID', noun: 'Emirates ID', description: 'Issued by the federal government' }, { value: 'dl', description: 'Issued by your emirate', needsRegion: true }],
+  ca: [{ value: 'passport' }, { value: 'dl', description: 'Issued by your province', needsRegion: true }],
+};
+const idTypesFor = country => (COUNTRY_IDS[country] || ID_TYPES.map(t => ({ value: t.value }))).map(o => ({ ...ID_TYPES.find(t => t.value === o.value), ...o }));
 const CAMERAS = [
   { value: 'int', label: 'Integrated webcam' },
   { value: 'usb', label: 'Logitech C920' },
@@ -463,7 +477,8 @@ const HelpLink = ({ children = 'Need help?', onClick }) => <FLink help onClick={
 
 /* ------------------------------------------------------------------ screens */
 function useScreens(ctx, set, go, cam) {
-  const type = ID_TYPES.find(t => t.value === ctx.idType) || ID_TYPES[0];
+  const types = idTypesFor(ctx.country);
+  const type = types.find(t => t.value === ctx.idType) || ID_TYPES.find(t => t.value === ctx.idType) || ID_TYPES[0];
   const side = ctx.side, Side = side === 'front' ? 'Front' : 'Back';
   IDN = type.noun;
   const N = type.noun, sw = type.back ? side : 'photo page';
@@ -498,24 +513,25 @@ function useScreens(ctx, set, go, cam) {
 
   S.select = () => ({ footer: 'noid', top: true,
     body: <div className="form">
-      <div className="pair">{/* country is detected and prefilled; the candidate picks the region; ID types appear once both are set */}
-        <EditableData type="select" label="Issuing Country" placeholder="Select country" value={ctx.country || ''}
-          onValueChange={v => set({ country: v, state: undefined })} options={COUNTRIES.map(c => ({ value: c.value, label: c.label }))} />
-        <EditableData key={ctx.country || 'none'} type="select" disabled={!ctx.country}
-          label="Issuing Region / Subdivision / State"
-          placeholder={ctx.country ? `Select ${((COUNTRIES.find(c => c.value === ctx.country) || {}).region || 'state').toLowerCase()}` : 'Select a country first'}
-          value={ctx.state || ''} onValueChange={v => set({ state: v })}
-          options={(COUNTRIES.find(c => c.value === ctx.country) || { states: [] }).states.map(([value, label]) => ({ value, label }))} />
-      </div>
-      {ctx.country && ctx.state && <div role="group" aria-labelledby="type-h" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* order: country (detected, prefilled) → ID type for that country → region, only if that ID is issued by one → Capture */}
+      <EditableData type="select" label="Issuing Country" placeholder="Select country" value={ctx.country || ''}
+        onValueChange={v => set({ country: v, state: undefined, idSel: undefined })} options={COUNTRIES.map(c => ({ value: c.value, label: c.label }))} />
+      {ctx.country && <div role="group" aria-labelledby="type-h" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <p id="type-h" className="h5" style={{ margin: 0, color: 'var(--text-primary)' }}>Type of ID</p>
-        {/* picking a type selects it (test-taker 4107:30307); the Capture button on the selected card starts the camera */}
-        {ID_TYPES.map(t => ctx.idSel === t.value
-          ? <div key={t.value} className="optcard sel" aria-current="true">
+        {/* picking a type selects it (test-taker 4107:30307); Capture on the selected card starts the camera */}
+        {types.map(t => {
+          if (ctx.idSel !== t.value) return <button key={t.value} className="optcard" onClick={() => set({ idSel: t.value, idType: t.value })}>
+            <MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3" style={{ color: 'var(--text-secondary)' }}>{t.description}</span></span></button>;
+          const c = COUNTRIES.find(x => x.value === ctx.country) || { states: [], region: 'State' };
+          const ready = !t.needsRegion || !!ctx.state;
+          return <div key={t.value} className={'optcard sel' + (t.needsRegion ? ' withregion' : '')} aria-current="true">
+            <div className="selrow">
               <MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3">{t.description}</span></span>
-              <Button variant="primary" onClick={() => { set({ idType: t.value }); ctx.allowUpload ? go('method') : go('camloading', { side: 'front', auto: true }); }}>{ctx.allowUpload ? 'Continue' : 'Capture'}</Button></div>
-          : <button key={t.value} className="optcard" onClick={() => set({ idSel: t.value, idType: t.value })}>
-          <MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3" style={{ color: 'var(--text-secondary)' }}>{t.description}</span></span></button>)}
+              <Button variant="primary" disabled={!ready} onClick={() => { set({ idType: t.value }); ctx.allowUpload ? go('method') : go('camloading', { side: 'front', auto: true }); }}>{ctx.allowUpload ? 'Continue' : 'Capture'}</Button>
+            </div>
+            {t.needsRegion && <div className="selregion"><EditableData type="select" label="Issuing Region / Subdivision / State" placeholder={`Select ${c.region.toLowerCase()}`}
+              value={ctx.state || ''} onValueChange={v => set({ state: v })} options={c.states.map(([value, label]) => ({ value, label }))} /></div>}
+          </div>; })}
       </div>}
     </div> });
 
@@ -656,9 +672,9 @@ const LIST = [
     ['connect', 'Connect smartphone or tablet', 'Phone first. Layout from Figma 20332:59567. Continue on this computer is a footer link, for candidates with no other choice.'],
   ]],
   ['Happy path', [
-    ['select', 'Choose ID: issuing region', 'Country is detected and filled in. The candidate picks the region; its list follows the country. ID types stay hidden until then.', { state: '' }],
-    ['select', 'Choose ID: type of ID', 'Once the region is set, the ID types for it appear. The type decides whether a back is needed.', { state: 'ny' }],
-    ['select', 'Choose ID: ID selected', 'Picking a type selects it; Capture on the selected card opens the camera (Continue when upload is allowed).', { state: 'ny', idSel: 'dl' }],
+    ['select', 'Choose ID', 'Country is detected and filled in, and the ID types accepted for it are listed. The type decides whether a back is needed.', { state: '' }],
+    ['select', 'Choose ID: needs a state', 'A driver’s license is issued by a state, so the selected card asks which one. Capture stays off until it’s set.', { state: '', idSel: 'dl' }],
+    ['select', 'Choose ID: ready to capture', 'State set; Capture opens the camera (Continue when upload is allowed). A passport needs no state, so Capture is ready straight away.', { state: 'ny', idSel: 'dl' }],
     ['method', 'Take or upload a photo', 'Only when the exam allows upload. Otherwise choosing the ID type starts the camera straight away.', { upOnly: 1 }],
     ['camloading', 'Starting camera', '', { side: 'front', auto: true }],
     ['capture', 'Capture: front', 'Tips appear inside the preview as the candidate adjusts. Automatic capture counts down and takes the photo; with it off, a Take photo button sits under the preview. The back arrow in the header returns to Choose ID.', { side: 'front', auto: true }],
