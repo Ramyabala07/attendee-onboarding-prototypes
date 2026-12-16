@@ -198,6 +198,8 @@
   .optcard .selrow { display: flex; gap: 12px; align-items: center; min-height: 36px; }
   .optcard.withregion { padding-bottom: 12px; }
   .optcard .selrow > span.txt { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .geo { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; text-align: left; }
+  .geo .req { color: var(--error-strong); }
   .optcard .selregion { margin-left: 32px; max-width: 320px; }
   .optcard > span.txt { display: flex; flex-direction: column; gap: 4px; flex: 1; }
   .optcard .chev { color: var(--text-subtle); display: flex; }
@@ -379,7 +381,7 @@ function IdThumbs({ type, states = {}, onRetake, onZoom }) {
   const sides = type.back ? ['front', 'back'] : ['front'];
   return (
     <div className={'thumbs' + (sides.length === 1 ? ' one' : '')}>
-      {sides.map(s => { const st = states[s]; const label = `${s === 'front' ? 'Front' : 'Back'} of ${type.label}`;
+      {sides.map(s => { const st = states[s]; const label = type.back ? `${s === 'front' ? 'Front' : 'Back'} of ${type.label}` : type.label;
         return <div key={s} className="thumb"><p className="l1" style={{ margin: 0, color: 'var(--text-primary)' }}>{label}</p>
           <div className={'frame' + (st?.err ? ' err' : '')}>
             <Feed side={s} captured sim={{}} />
@@ -481,6 +483,8 @@ const HelpLink = ({ children = 'Need help?', onClick }) => <FLink help onClick={
 function useScreens(ctx, set, go, cam) {
   const types = idTypesFor(ctx.country).sort((a, b) => !!a.needsRegion - !!b.needsRegion); /* national IDs first */
   const selId = ctx.idSel || (types[0] && types[0].value); /* national ID selected by default */
+  const cty = COUNTRIES.find(x => x.value === ctx.country) || { states: [], region: 'State' };
+  const needReg = !!(types.find(t => t.value === selId) || {}).needsRegion; /* mandatory only for state-issued IDs */
   const type = types.find(t => t.value === ctx.idType) || ID_TYPES.find(t => t.value === ctx.idType) || ID_TYPES[0];
   const side = ctx.side, Side = side === 'front' ? 'Front' : 'Back';
   IDN = type.noun;
@@ -522,21 +526,26 @@ function useScreens(ctx, set, go, cam) {
   S.select = () => ({ footer: 'noid', top: true,
     body: <div className="form">
       {/* order: country (detected, prefilled) → ID type for that country → region, only if that ID is issued by one → Capture */}
-      <EditableData type="select" label="Issuing Country" placeholder="Select country" value={ctx.country || ''}
-        onValueChange={v => set({ country: v, state: undefined, idSel: undefined })} options={COUNTRIES.map(c => ({ value: c.value, label: c.label }))} />
+      {/* country and region sit side by side; region is optional until the chosen ID is issued by a state */}
+      <div className="geo">
+        <EditableData type="select" label="Issuing Country" placeholder="Select country" value={ctx.country || ''}
+          onValueChange={v => set({ country: v, state: undefined, idSel: undefined })} options={COUNTRIES.map(c => ({ value: c.value, label: c.label }))} />
+        {ctx.country && <EditableData type="select" key={needReg ? 'req' : 'opt'}
+          label={<>Issuing Region / Subdivision / State{needReg && <span className="req" aria-hidden="true"> *</span>}</>}
+          placeholder={needReg ? `Select ${cty.region.toLowerCase()}` : 'Optional'}
+          helperText={needReg ? `Select the ${cty.region.toLowerCase()} that issued your ID.` : undefined}
+          value={ctx.state || ''} onValueChange={v => set({ state: v })} options={cty.states.map(([value, label]) => ({ value, label }))} />}
+      </div>
       {ctx.country && <div role="group" aria-labelledby="type-h" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <p id="type-h" className="h5" style={{ margin: 0, color: 'var(--text-primary)' }}>Type of ID</p>
         {/* picking a type selects it (test-taker 4107:30307); Capture on the selected card starts the camera */}
         {types.map(t => {
           if (selId !== t.value) return <button key={t.value} className="optcard" onClick={() => set({ idSel: t.value, idType: t.value })}>
             <MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3" style={{ color: 'var(--text-secondary)' }}>{t.description}</span></span></button>;
-          const c = COUNTRIES.find(x => x.value === ctx.country) || { states: [], region: 'State' };
           const ready = !t.needsRegion || !!ctx.state;
           return <div key={t.value} className="optcard sel" aria-current="true">
             <div className="selmain">
               <div className="selrow"><MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3">{t.description}</span></span></div>
-              {t.needsRegion && <div className="selregion"><EditableData type="select" label="Issuing Region / Subdivision / State" placeholder={`Select ${c.region.toLowerCase()}`}
-                value={ctx.state || ''} onValueChange={v => set({ state: v })} options={c.states.map(([value, label]) => ({ value, label }))} /></div>}
             </div>
             <Button variant="primary" disabled={!ready} onClick={() => { set({ idType: t.value }); ctx.allowUpload ? go('method') : go('camloading', { side: 'front', auto: true }); }}>{ctx.allowUpload ? 'Continue' : 'Capture'}</Button>
           </div>; })}
@@ -565,7 +574,7 @@ function useScreens(ctx, set, go, cam) {
   S.camloading = () => ({ ...S.capture('loading'), visual: <IdFrame mode="loading" camera={ctx.camera} onSwap={swap} /> });
 
   S.review = () => ({ footer: 'help', leadClass: 'lead2',
-    lead: `Check that the text is sharp and all four corners of your ${N} show.`,
+    lead: `Check that your ${N} is clear and all four corners are visible.`,
     visual: <IdFrame mode="captured" side={side} sideLabel={sideLabel} onRetake={() => again(side, ctx.fixing || undefined)} />,
     actions: [{ label: (ctx.fixing ? fixLeft.length : (side === 'front' && type.back)) ? 'Next' : 'Continue', onClick: nextAfterReview }] });
 
@@ -605,16 +614,16 @@ function useScreens(ctx, set, go, cam) {
       visual: <IdThumbs type={type} states={states} onRetake={null} />,
       actions: [{ label: 'Retake', onClick: () => again(bad[0], bad) }] }; };
 
-  const camErr = (title, desc, btn = 'Retry camera', icon, help = 'How to allow camera access?') => () => ({ footer: 'help', help, title, art: <CamArt icon={icon} />, lead: desc,
+  const camErr = (title, desc, btn = 'Retry', icon, help = 'How to allow camera access?') => () => ({ footer: 'help', help, title, art: <CamArt icon={icon} />, lead: desc,
     actions: [{ label: btn, leadingIcon: <Icon name="refresh" />, onClick: () => go('camloading', { side, auto: true }) }] });
   S.camblocked = camErr('Camera Access Blocked', 'Select the camera icon in the address bar, set Camera to Allow, then retry.');
-  S.caminuse = camErr('Camera In Use', 'Close Zoom, Teams, Meet or any other tab using your camera, then retry.', 'Retry camera', 'video-camera', 'How to free up your camera?');
-  S.camnone = camErr('No Camera Found', 'Connect a webcam, or open the privacy shutter on your camera.', 'Retry camera', 'video-off', 'How to connect a camera?');
-  S.camlost = camErr('Camera Disconnected', 'Reconnect your camera and retry. Photos you already took are saved.', 'Retry camera', 'video-off', 'How to reconnect your camera?');
+  S.caminuse = camErr('Camera In Use', 'Close Zoom, Teams, Meet or any other tab using your camera, then retry.', 'Retry', 'video-camera', 'How to free up your camera?');
+  S.camnone = camErr('No Camera Found', 'Connect a webcam, or open the privacy shutter on your camera.', 'Retry', 'video-off', 'How to connect a camera?');
+  S.camlost = camErr('Camera Disconnected', 'Reconnect your camera and retry. Photos you already took are saved.', 'Retry', 'video-off', 'How to reconnect your camera?');
   S.netlost = () => ({ footer: 'help', help: 'How to fix your connection?', title: 'Connection Lost', art: <CamArt icon="wifi-poor" />,
     lead: "Your photos are saved. We'll submit them when you're back online.",
     meta: <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><Spinner size={16} color="blue" label={null} />Trying again in 8 seconds</span>,
-    actions: [{ label: 'Retry now', variant: 'secondary-gray', onClick: () => go('reviewAll', { submitting: true }) }] });
+    actions: [{ label: 'Retry', variant: 'secondary-gray', onClick: () => go('reviewAll', { submitting: true }) }] });
   return S;
 }
 
@@ -693,9 +702,6 @@ const LIST = [
     ['reviewAll', 'Review both sides', 'Retake either side with the button on its image, or submit. Quality checks run only when the candidate submits.'],
     ['reviewAll', 'Submitting', 'Submit button shows a spinner.', { submitting: true }],
     ['submitted', 'ID submitted', 'Ticks on both sides, then Continue to the next onboarding step.'],
-  ]],
-  ['Camera', [
-    ['capture', 'Switched cameras', 'After the camera button is pressed, the tooltip names the camera now in use.', { camNote: 'Using Logitech C920', camera: 'usb' }],
   ]],
   ['Upload (when the exam allows it)', 'upOnly', [
     ['upload', 'Upload: nothing added', 'Same layout as the review: one card per side, large enough to read. JPG and PNG only. A passport has one card.', { method: 'upload' }],
@@ -795,11 +801,8 @@ function App() {
         <div className="navtop" style={{ justifyContent: 'flex-end', marginBottom: 8 }}><Tooltip content="Hide controls (\\)" placement="bottom" align="end"><IconButton variant="tertiary-gray" icon="sidebar" aria-label="Hide prototype controls" aria-expanded={true} onClick={() => setNavOpen(false)} /></Tooltip></div>
         <div className="settings">
           <Toggle size="sm" label="Dark mode" description="Previews every screen in the dark theme." checked={dark} onCheckedChange={setDark} />
-          <Dropdown variant="underline" label="Go back to ID selection" helperText="Shown only before the first photo is taken." value={ctx.backStyle}
-            onValueChange={v => set({ backStyle: v })} options={[{ value: 'footer', label: 'Text link in footer: Try with another ID' }, { value: 'header', label: 'Back arrow in header' }, { value: 'below', label: 'Go back button below the preview' }]} />
           <Toggle size="sm" label="Exam allows upload" description="Asks the candidate to take or upload a photo after choosing the ID type." checked={ctx.allowUpload} onCheckedChange={v => set({ allowUpload: v })} />
           <Toggle size="sm" label="Proctor reviews the ID" description="Human in the loop: Submit ID shows a spinner, then goes straight to the proctor review." checked={!!ctx.proctor} onCheckedChange={v => set({ proctor: v })} />
-          <Toggle size="sm" label="More than one camera" description="Shows the switch camera button in the preview." checked={ctx.multiCam} onCheckedChange={v => set({ multiCam: v })} />
         </div>
         {VLIST.map(([g, items]) => <div key={g}><div className="group l2">{g}</div>
           {items.map(([id, label]) => { const i = FLAT.findIndex(f => f.g === g && f.label === label);
