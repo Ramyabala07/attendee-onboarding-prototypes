@@ -738,7 +738,7 @@ function App() {
   const [dark, setDark] = useState(false);
   useEffect(() => { document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light'); }, [dark]);
   const [ctx, setCtx] = useState({ idType: 'dl', country: 'us', state: undefined, camera: 'int', side: 'front',
-    attempt: 1, maxAttempts: 3, fixing: false, manual: true, multiCam: false, realCam: false, noIdOpen: false, any: true, allowUpload: false, method: 'camera', backStyle: 'footer' });
+    attempt: 1, maxAttempts: 3, fixing: false, manual: true, multiCam: false, realCam: false, noIdOpen: false, any: true, allowUpload: false, method: 'camera', backStyle: 'below' });
   VLIST = listFor(ctx.allowUpload); FLAT = flatOf(VLIST);
   const [idx, setIdx] = useState(0);
   const [params, setParams] = useState({});
