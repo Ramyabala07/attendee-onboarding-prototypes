@@ -196,7 +196,8 @@
   .optcard .selrow { display: flex; gap: 12px; align-items: center; min-height: 36px; }
   .optcard.withregion { padding-bottom: 12px; }
   .optcard .selrow > span.txt { display: flex; flex-direction: column; gap: 4px; flex: 1; }
-  .optcard .selregion { margin: 8px 0 0 32px; color: var(--text-primary); }
+  .optcard .selregion { flex: none; width: 150px; color: var(--text-primary); border-bottom: 1px solid var(--border-strong); }
+  .optcard .selregion * { color: var(--text-primary); }
   .optcard > span.txt { display: flex; flex-direction: column; gap: 4px; flex: 1; }
   .optcard .chev { color: var(--text-subtle); display: flex; }
   /* Figma icons as masks, so they take the text colour in light and dark */
@@ -524,13 +525,13 @@ function useScreens(ctx, set, go, cam) {
             <MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3" style={{ color: 'var(--text-secondary)' }}>{t.description}</span></span></button>;
           const c = COUNTRIES.find(x => x.value === ctx.country) || { states: [], region: 'State' };
           const ready = !t.needsRegion || !!ctx.state;
-          return <div key={t.value} className={'optcard sel' + (t.needsRegion ? ' withregion' : '')} aria-current="true">
+          return <div key={t.value} className="optcard sel" aria-current="true">
             <div className="selrow">
               <MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3">{t.description}</span></span>
+              {t.needsRegion && <div className="selregion"><EditableData type="select" label="" aria-label="Issuing Region / Subdivision / State" placeholder={`Select ${c.region.toLowerCase()}`}
+                value={ctx.state || ''} onValueChange={v => set({ state: v })} options={c.states.map(([value, label]) => ({ value, label }))} /></div>}
               <Button variant="primary" disabled={!ready} onClick={() => { set({ idType: t.value }); ctx.allowUpload ? go('method') : go('camloading', { side: 'front', auto: true }); }}>{ctx.allowUpload ? 'Continue' : 'Capture'}</Button>
             </div>
-            {t.needsRegion && <div className="selregion"><EditableData type="select" label="Issuing Region / Subdivision / State" placeholder={`Select ${c.region.toLowerCase()}`}
-              value={ctx.state || ''} onValueChange={v => set({ state: v })} options={c.states.map(([value, label]) => ({ value, label }))} /></div>}
           </div>; })}
       </div>}
     </div> });
@@ -733,6 +734,8 @@ const flatOf = list => list.flatMap(([g, items]) => items.map(([id, label, note,
 let VLIST = listFor(true), FLAT = flatOf(VLIST);
 
 function App() {
+  const [dark, setDark] = useState(false);
+  useEffect(() => { document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light'); }, [dark]);
   const [ctx, setCtx] = useState({ idType: 'dl', country: 'us', state: undefined, camera: 'int', side: 'front',
     attempt: 1, maxAttempts: 3, fixing: false, manual: true, multiCam: false, realCam: false, noIdOpen: false, any: true, allowUpload: false, method: 'camera', backStyle: 'footer' });
   VLIST = listFor(ctx.allowUpload); FLAT = flatOf(VLIST);
@@ -798,6 +801,7 @@ function App() {
       <nav className="nav" aria-label="Prototype screens" aria-hidden={!navOpen} inert={navOpen ? undefined : ''}>
         <div className="navtop" style={{ justifyContent: 'flex-end', marginBottom: 8 }}><Tooltip content="Hide controls (\\)" placement="bottom" align="end"><IconButton variant="tertiary-gray" icon="sidebar" aria-label="Hide prototype controls" aria-expanded={true} onClick={() => setNavOpen(false)} /></Tooltip></div>
         <div className="settings">
+          <Toggle size="sm" label="Dark mode" description="Previews every screen in the dark theme." checked={dark} onCheckedChange={setDark} />
           <Dropdown variant="underline" label="Go back to ID selection" helperText="Shown only before the first photo is taken." value={ctx.backStyle}
             onValueChange={v => set({ backStyle: v })} options={[{ value: 'footer', label: 'Text link in footer: Try with another ID' }, { value: 'header', label: 'Back arrow in header' }, { value: 'below', label: 'Go back button below the preview' }]} />
           <Toggle size="sm" label="Exam allows upload" description="Asks the candidate to take or upload a photo after choosing the ID type." checked={ctx.allowUpload} onCheckedChange={v => set({ allowUpload: v })} />
