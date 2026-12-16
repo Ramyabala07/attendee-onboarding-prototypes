@@ -51,6 +51,7 @@
   .inner.top { margin-top: 0; }
   /* review → submitting → submitted (and upload, problems): fixed top so the photos never move */
   .inner.tight { gap: 12px; }
+  .backrow { align-self: stretch; display: flex; justify-content: flex-start; flex: none; }
   .inner.anchor { margin-top: 8px; margin-bottom: auto; }
   /* Primary | Footer (attendee 20786:59603): divider, 12px top and bottom, 24px sides; stacked links 12px apart (Multiple Help Links), text to link 8px (Text + Help Link) */
   .card-f.stack { flex-direction: column; gap: 12px !important; }
@@ -599,10 +600,11 @@ function ModalCard({ v, set, go, titleRef }) {
   return (
     <section className="card" aria-labelledby="card-title">
       <header className={'card-h' + (v.subtitle ? ' withbody' : '')}>
-        {v.back && <Tooltip content={v.back.tip} placement="bottom" align="start"><IconButton variant="tertiary-gray" icon="arrow-left-regular" aria-label={v.back.tip} onClick={v.back.to} /></Tooltip>}
         <div className="ttlwrap"><h2 id="card-title" tabIndex={-1} ref={titleRef}>{v.title || 'Photo ID Check'}</h2>{v.subtitle && <p className="p2 hsub">{v.subtitle}</p>}</div>
         <Tooltip content="Switch Language" placement="bottom" align="end"><IconButton variant="tertiary-gray" aria-label="Switch language" icon={<img src="figma/language.svg" width="20" alt="" />} /></Tooltip></header>
-      <div className="card-b">
+      <div className={'card-b' + (v.back ? ' hasback' : '')}>
+        {/* attendee "Go back" (20332:60377): secondary gray button, top left under the header, only before the first photo */}
+        {v.back && <div className="backrow"><Button variant="secondary-gray" aria-label={v.back.tip} onClick={v.back.to}>Go back</Button></div>}
         <div className={'inner' + (v.top ? ' top' : '') + (v.anchor ? ' anchor' : '') + (v.tight ? ' tight' : '')}>{v.body || (v.art ? <>
           {/* attendee error / status pattern: title, illustration, message, action */}
           {v.heading && <p className="h4" style={{ margin: 0, color: 'var(--text-primary)', maxWidth: 420 }}>{v.heading}</p>}
@@ -619,7 +621,7 @@ function ModalCard({ v, set, go, titleRef }) {
           {v.lead && <p className={'p1 ' + (v.leadClass || '')} style={{ margin: v.heading ? '-8px 0 0' : 0, color: 'var(--text-secondary)', maxWidth: 480 }}>{v.lead}</p>}</>}
           {v.visual}
           {v.body2}
-          <Actions actions={v.actions} meta={v.meta} reserve={v.reserveCta} stack={v.stack} />
+          <Actions actions={v.actions} meta={v.meta} reserve={v.reserveCta && !v.back} stack={v.stack} />
           {v.link}
         </>)}</div>
       </div>
