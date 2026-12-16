@@ -187,6 +187,8 @@
   .meta { color: var(--text-subtle); margin: 0; }
   .row-actions { display: flex; gap: 12px; align-items: center; justify-content: center; }
   .optcard { width: 100%; display: flex; gap: 12px; align-items: center; padding: 8px 8px 8px 16px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); cursor: pointer; font: inherit; text-align: left; color: var(--text-primary); }
+  .optcard { height: 72px; box-sizing: border-box; }
+  .geo .ts-editable__helper, .geo [class*=helper] { white-space: nowrap; }
   .optcard:hover { background: var(--bg-muted); border-color: var(--border-strong); }
   .optcard:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   .optcard.sel { cursor: default; padding: 8px 8px 8px 16px; min-height: 54px; background: var(--bg-surface); border-color: var(--border-strong); box-shadow: 0 0 0 1px var(--border-strong); }
@@ -198,6 +200,8 @@
   .optcard .selrow { display: flex; gap: 12px; align-items: center; min-height: 36px; }
   .optcard.withregion { padding-bottom: 12px; }
   .optcard .selrow > span.txt { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .optcard.sel .dis { display: inline-flex; margin-left: auto; flex: none; }
+  .optcard.sel .dis .ts-btn { pointer-events: none; }
   .geo { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; text-align: left; }
   .geo .req { color: var(--error-strong); }
   .optcard .selregion { margin-left: 32px; max-width: 320px; }
@@ -533,7 +537,7 @@ function useScreens(ctx, set, go, cam) {
         {ctx.country && <EditableData type="select" key={needReg ? 'req' : 'opt'}
           label={<>Issuing Region / Subdivision / State{needReg && <span className="req" aria-hidden="true"> *</span>}</>}
           placeholder={needReg ? `Select ${cty.region.toLowerCase()}` : 'Optional'}
-          helperText={needReg ? `Select the ${cty.region.toLowerCase()} that issued your ID.` : undefined}
+          helperText={needReg && !ctx.state ? `Select the ${cty.region.toLowerCase()} that issued your ID.` : 'Only needed for state-issued IDs.'}
           value={ctx.state || ''} onValueChange={v => set({ state: v })} options={cty.states.map(([value, label]) => ({ value, label }))} />}
       </div>
       {ctx.country && <div role="group" aria-labelledby="type-h" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -543,11 +547,14 @@ function useScreens(ctx, set, go, cam) {
           if (selId !== t.value) return <button key={t.value} className="optcard" onClick={() => set({ idSel: t.value, idType: t.value })}>
             <MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3" style={{ color: 'var(--text-secondary)' }}>{t.description}</span></span></button>;
           const ready = !t.needsRegion || !!ctx.state;
+          const lbl = ctx.allowUpload ? 'Continue' : 'Capture';
+          const go1 = () => { set({ idType: t.value }); ctx.allowUpload ? go('method') : go('camloading', { side: 'front', auto: true }); };
           return <div key={t.value} className="optcard sel" aria-current="true">
             <div className="selmain">
               <div className="selrow"><MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3">{t.description}</span></span></div>
             </div>
-            <Button variant="primary" disabled={!ready} onClick={() => { set({ idType: t.value }); ctx.allowUpload ? go('method') : go('camloading', { side: 'front', auto: true }); }}>{ctx.allowUpload ? 'Continue' : 'Capture'}</Button>
+            {ready ? <Button variant="primary" onClick={go1}>{lbl}</Button>
+              : <Tooltip content={`State is required. Select the ${cty.region.toLowerCase()} to continue.`} placement="top" align="end"><span className="dis" tabIndex={0} role="button" aria-disabled="true" aria-label={`${lbl} (unavailable): select the ${cty.region.toLowerCase()} first`}><Button variant="primary" disabled>{lbl}</Button></span></Tooltip>}
           </div>; })}
       </div>}
     </div> });
@@ -687,7 +694,6 @@ function ModalCard({ v: v0, set, go, titleRef, backStyle = 'footer' }) {
 const LIST = [
   ['Start', [
     ['intro', 'Photo ID instructions', 'First screen: the ID illustration, a one-line reason for the check, and Proceed to Choose ID.'],
-    ['connect', 'Connect smartphone or tablet', 'Phone first. Layout from Figma 20332:59567. Continue on this computer is a footer link, for candidates with no other choice.'],
   ]],
   ['Happy path', [
     ['select', 'Choose ID', 'Country is detected and filled in. National IDs are listed first, with the first one selected, so Capture is ready straight away.', { state: '' }],
