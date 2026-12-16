@@ -65,6 +65,13 @@
   /* proctor review wait (attendee 20332:59118) */
   .waitart { position: relative; width: 273px; height: 208px; flex: none; overflow: hidden; background: var(--bg-elevated); }
   .waitart img { position: absolute; left: 55.01px; top: 8.51px; max-width: none; }
+  /* proctor review (attendee "In Review" 20332:63099), photo ID only */
+  .review { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 430px; }
+  .rcheck { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 196px; }
+  .rart { position: relative; width: 196px; height: 172px; flex: none; margin-bottom: 0; }
+  .rart img { position: absolute; max-width: none; }
+  .rart .scan { position: absolute; left: 0.72%; right: 4.99%; top: 11.8%; bottom: 67.03%; background: var(--yellow-primary); opacity: .15; }
+  .rart .scanline { position: absolute; left: 1.03%; right: 4.68%; top: 11.8%; bottom: 86.27%; background: var(--yellow-text); }
   .zoomview { width: 100%; display: flex; flex-direction: column; gap: 8px; align-items: center; }
   .zoomview .frame { width: 480px; max-width: 100%; }
   .camart { position: relative; width: 168px; height: 140px; flex: none; }
@@ -182,7 +189,7 @@
   /* Figma icons as masks, so they take the text colour in light and dark */
   .micon { width: 20px; height: 20px; flex: none; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
   .form { width: 100%; display: flex; flex-direction: column; gap: 20px; text-align: left; }
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
   .art { position: relative; width: 240px; height: 176px; flex: none; }
   .art img { position: absolute; }
   .art .badge { position: absolute; right: 18px; bottom: 6px; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; box-shadow: 0 0 0 4px var(--bg-surface); background: var(--interactive-primary); }
@@ -206,7 +213,7 @@
 <script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
 <script src="tessera/bundle.js"></script>
 <script type="text/babel" data-presets="react">
-const { Button, Icon, IconButton, TextLink, Dropdown, Toggle, Spinner, Modal, Tooltip } = window.TesseraDS;
+const { Button, Icon, IconButton, TextLink, Dropdown, EditableData, Chip, Toggle, Spinner, Modal, Tooltip } = window.TesseraDS;
 const { useState, useEffect, useRef, useCallback } = React;
 const A = 'figma/ttx/';
 
@@ -443,7 +450,7 @@ function IdArt({ badge }) {
 const HelpIcon = () => <span className="helpic" aria-hidden="true">
   <i style={{ '--m': 'url(figma/help-b.svg)', width: 9.16406, height: 9.16406, left: 2, top: 2 }} />
   <i style={{ '--m': 'url(figma/help-a.svg)', width: 7.34344, height: 7.34344, left: 2 + 4.6524, top: 2 + 4.656 }} /></span>;
-const FLink = ({ children, onClick, help }) => <button type="button" className="flink" onClick={onClick}>{help && <HelpIcon />}<span className="lbl">{children}</span></button>;
+const FLink = ({ children, onClick, help, back }) => <button type="button" className="flink" onClick={onClick}>{help && <HelpIcon />}{back && <Icon name="arrow-left-regular" size={16} />}<span className="lbl">{children}</span></button>;
 const HelpLink = ({ children = 'Need help?', onClick }) => <FLink help onClick={onClick}>{children}</FLink>;
 
 /* ------------------------------------------------------------------ screens */
@@ -484,11 +491,12 @@ function useScreens(ctx, set, go, cam) {
   S.select = () => ({ footer: 'noid', top: true,
     body: <div className="form">
       <div className="pair">{/* state list follows the country; disabled until a country is detected or chosen */}
-        <Dropdown variant="underline" searchable label="Country that issued your ID" placeholder="Select country" value={ctx.country || undefined}
+        <EditableData type="select" label="Select country that issued your ID" placeholder="Select country" value={ctx.country || ''}
           onValueChange={v => set({ country: v, state: undefined })} options={COUNTRIES.map(c => ({ value: c.value, label: c.label }))} />
-        <Dropdown key={ctx.country || 'none'} variant="underline" searchable disabled={!ctx.country}
-          label={`${(COUNTRIES.find(c => c.value === ctx.country) || {}).region || 'State'} where it was issued`}
-          placeholder={ctx.country ? `Select ${((COUNTRIES.find(c => c.value === ctx.country) || {}).region || 'state').toLowerCase()}` : 'Select a country first'} value={ctx.state || undefined} onValueChange={v => set({ state: v })}
+        <EditableData key={ctx.country || 'none'} type="select" disabled={!ctx.country}
+          label={`Select ${((COUNTRIES.find(c => c.value === ctx.country) || {}).region || 'state').toLowerCase()} that issued your ID`}
+          placeholder={ctx.country ? `Select ${((COUNTRIES.find(c => c.value === ctx.country) || {}).region || 'state').toLowerCase()}` : 'Select a country first'}
+          value={ctx.state || ''} onValueChange={v => set({ state: v })}
           options={(COUNTRIES.find(c => c.value === ctx.country) || { states: [] }).states.map(([value, label]) => ({ value, label }))} />
       </div>
       <div role="group" aria-labelledby="type-h" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -531,15 +539,20 @@ function useScreens(ctx, set, go, cam) {
         { label: 'Submit ID', onClick: () => go('reviewAll', { submitting: true }), loading: p.submitting }] }; };
 
   S.submitted = () => ({ textSlot: 64, anchor: true, footer: 'help', heading: 'ID submission successful',
-    lead: ctx.proctor ? `A proctor will review your ${N} next.` : `Your ${N} is saved.`, leadClass: 'lead2',
+    lead: ctx.proctor ? `A proctor will review your ${N} next.` : undefined, leadClass: 'lead2',
     visual: up ? <FileList type={type} files={{ front: 'jpg', back: 'jpg' }} locked ok /> : <IdThumbs type={type} states={{ front: { ok: 1 }, back: { ok: 1 } }} />,
     /* with a proctor in the loop the screen moves on by itself, so the reserved button slot holds still */
     reserveCta: !!ctx.proctor,
     actions: ctx.proctor ? undefined : [{ label: 'Continue', onClick: () => go('connect') }] });
-  S.proctorWait = () => ({ footer: 'help', title: 'Proctor Is Reviewing Your ID',
-    art: <div className="waitart" aria-hidden="true"><img src="figma/wait-character.svg" width="142.118" height="221.882" alt="" /></div>,
-    lead: `A proctor is checking your ${N}. This usually takes a few minutes. Keep this screen open.`,
-    actions: [], meta: <Spinner size={24} color="blue" label="Waiting for the proctor" /> });
+  S.proctorWait = () => ({ footer: 'help', title: 'Verifying your photo ID...',
+    body: <div className="review">
+      <p className="p1" style={{ margin: 0, color: 'var(--text-primary)', maxWidth: 430 }}>A proctor is reviewing your {N}. This usually takes a few minutes. Keep this screen open.</p>
+      <div className="rcheck" role="status">
+        <div className="rart" aria-hidden="true"><img src="figma/review-id.svg" width="164.663" height="158.739" alt="" style={{ left: 15.73, top: 0 }} /><i className="scan" /><i className="scanline" /></div>
+        <p className="p1" style={{ margin: 0, color: 'var(--text-primary)', lineHeight: '22px' }}>Photo ID Check</p>
+        <Chip color="blue">Under Review</Chip>
+      </div>
+    </div> });
 
   S.capfail = (p) => {
     const bad = (type.back ? ['front', 'back'] : ['front']).filter(k => p[k]); const both = bad.length > 1;
@@ -602,11 +615,11 @@ function ModalCard({ v, set, go, titleRef }) {
       </div>
       <footer className={'card-f' + (['connect', 'thisdevice', 'otherid'].includes(v.footer) ? ' stack' : '')} style={{ gap: 16, alignItems: 'center' }}>{v.footer === 'connect' ? <>
           <div className="fgroup"><p className="p2 qrhelp">QR code not working? Go to <b>tlv.sh</b> on your smartphone or tablet.</p>
-          <FLink onClick={() => go('select')}>Continue on this device instead</FLink></div>
+          <FLink onClick={() => go('select')}>Don’t have your phone? Continue here</FLink></div>
           <HelpLink>Trouble connecting?</HelpLink></>
         : v.footer === 'noid' ? <HelpLink>I don’t have a photo ID</HelpLink>
-        : v.footer === 'thisdevice' ? <><FLink onClick={() => go('select')}>Continue on this device instead</FLink><HelpLink>I don’t have a photo ID</HelpLink></>
-        : v.footer === 'otherid' ? <><FLink onClick={() => { set({ fixing: false, zoom: null }); go('select'); }}>Use a different ID</FLink><HelpLink /></>
+        : v.footer === 'thisdevice' ? <><FLink onClick={() => go('select')}>Don’t have your phone? Continue here</FLink><HelpLink>I don’t have a photo ID</HelpLink></>
+        : v.footer === 'otherid' ? <><FLink onClick={() => { set({ fixing: false, zoom: null }); go('select'); }} back>Back to ID selection</FLink><HelpLink /></>
         : v.footer === 'start' ? <><TextLink as="button" leadingIcon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="4" y="1.5" width="8" height="13" rx="1.75" /><path d="M7 12h2" strokeLinecap="round" /></svg>} onClick={() => go('onphone')}>Use my phone instead</TextLink><span className="sep" aria-hidden="true" /><HelpLink onClick={() => set({ noIdOpen: true })}>I don’t have a photo ID</HelpLink></>
         : v.footer === 'phone' ? <TextLink as="button" leadingIcon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="4" y="1.5" width="8" height="13" rx="1.75" /><path d="M7 12h2" strokeLinecap="round" /></svg>} onClick={() => go('onphone')}>Use my phone instead</TextLink>
         : <HelpLink>{v.help || 'Need help?'}</HelpLink>}</footer>
@@ -653,7 +666,7 @@ const LIST = [
   ]],
   ['Proctor reviews the ID', [
     ['submitted', 'ID submitted, proctor next', 'With a proctor in the loop there is no Continue button: after a moment the screen moves on by itself.', { proctor: 1 }],
-    ['proctorWait', 'Waiting for the proctor', 'Layout and illustration from the attendee “Connecting You to a Proctor” screen (20332:59118).', { proctor: 1 }],
+    ['proctorWait', 'Waiting for the proctor', 'Attendee “In Review” screen (20332:63099), with the photo ID check only.', { proctor: 1 }],
   ]],
   ['Problems found after submitting', [
     ['capfail', 'Both sides: cut off and blurry', 'Checks run when Submit ID is pressed, never during capture. Each failed side gets a red frame and its reason; Retake photos takes both again, then returns to the review.', { front: 'cutoff', back: 'blur' }],
