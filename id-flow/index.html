@@ -481,7 +481,7 @@ function useScreens(ctx, set, go, cam) {
     <span className="pic"><Art /></span>
     {rec && <span className="rec l3">Recommended</span>}
     <span className="txt"><b className="h5">{label}</b><span className="p3">{desc}</span></span></button>;
-  S.method = () => ({ footer: 'otherid', heading: `How do you want to submit your ${N}?`,
+  S.method = () => ({ footer: 'help', back: { to: toSelect, tip: 'Back to ID selection' }, heading: `How do you want to submit your ${N}?`,
     body2: <div className="devs">
       {devcard('camera', LaptopArt, 'Take photos', 'With your webcam', () => { set({ picked: 'camera' }); go('camloading', { side: 'front', auto: true, method: 'camera' }); })}
       {devcard('upload', UploadArt, 'Upload photos', 'JPG or PNG, up to 10 MB', () => { set({ picked: 'upload' }); go('upload', { method: 'upload' }); })}
@@ -511,7 +511,9 @@ function useScreens(ctx, set, go, cam) {
       </div>
     </div> });
 
-  S.capture = (p = {}) => ({ footer: 'otherid', leadClass: 'lead2', reserveCta: true,
+  /* back only before the first photo: once a side is captured, back would undo photos one by one */
+  const preBack = { to: () => ctx.allowUpload ? (set({ fixing: false }), go('method')) : toSelect(), tip: ctx.allowUpload ? 'Back to how to submit' : 'Back to ID selection' };
+  S.capture = (p = {}) => ({ footer: 'help', back: side === 'front' && !ctx.fixing ? preBack : null, leadClass: 'lead2', reserveCta: true,
     lead: (side === 'front' ? `Hold the ${sw} of your ${N} inside the frame.` : `Turn your ${N} over and hold the back inside the frame.`)
       + (ctx.manual ? ' Take the photo when it’s steady.' : ' We’ll take the photo when it’s steady.'),
     visual: <IdFrame mode="guide" side={side} sideLabel={sideLabel} tip={ctx.tip || p.tip || 'ready'} count={ctx.count}
@@ -522,7 +524,7 @@ function useScreens(ctx, set, go, cam) {
     const need = type.back ? ['front', 'back'] : ['front'];
     const ready = need.every(k => files[k] === 'jpg');
     const upd = (k, v) => go('upload', { method: 'upload', front: p.front, back: p.back, [k]: v });
-    return { textSlot: 64, anchor: true, footer: p.submitting ? 'help' : 'otherid', leadClass: 'lead2',
+    return { textSlot: 64, anchor: true, footer: 'help', back: !p.submitting && !p.checked && !p.front && !p.back ? preBack : null, leadClass: 'lead2',
       lead: p.checked ? `We couldn’t read one photo. Choose another, then submit again.`
         : type.back ? `Upload the front and back of your ${N}. Every detail must be readable.` : `Upload the photo page of your ${N}. Every detail must be readable.`,
       visual: <FileList type={type} files={files} locked={p.submitting} onPick={k => upd(k, 'busy')} onRemove={k => upd(k, undefined)} />,
@@ -530,14 +532,14 @@ function useScreens(ctx, set, go, cam) {
 ] }; };
   S.camloading = () => ({ ...S.capture('loading'), visual: <IdFrame mode="loading" camera={ctx.camera} onSwap={swap} /> });
 
-  S.review = () => ({ footer: 'otherid', leadClass: 'lead2',
+  S.review = () => ({ footer: 'help', leadClass: 'lead2',
     lead: `Check that the text is sharp and all four corners of your ${N} show.`,
     visual: <IdFrame mode="captured" side={side} sideLabel={sideLabel} onRetake={() => again(side, ctx.fixing || undefined)} />,
     actions: [{ label: (ctx.fixing ? fixLeft.length : (side === 'front' && type.back)) ? 'Next' : 'Continue', onClick: nextAfterReview }] });
 
   S.reviewAll = (p = {}) => {
     const all = type.back ? ['front', 'back'] : ['front'];
-    return { textSlot: 64, anchor: true, footer: p.submitting ? 'help' : 'otherid',
+    return { textSlot: 64, anchor: true, footer: 'help',
       lead: type.back ? `Check that every detail on both sides of your ${N} is readable.` : `Check that every detail on the photo page of your ${N} is readable.`, leadClass: 'lead2',
       visual: <IdThumbs type={type} onRetake={p.submitting ? null : s => again(s, [s])} />,
       actions: [{ label: 'Retake', variant: 'secondary-gray', disabled: p.submitting, onClick: () => again(all[0], all) },
@@ -567,7 +569,7 @@ function useScreens(ctx, set, go, cam) {
     const one = CAPTURE_FAILS[p[bad[0]]];
     const what = !type.back ? `the photo page of your ${N}` : both ? `both sides of your ${N}` : `the ${bad[0]} of your ${N}`;
     const tip = both && p.front !== p.back ? 'Each photo shows the reason.' : idt(one.desc).split('. ').slice(-1)[0];
-    return { textSlot: 64, anchor: true, footer: 'otherid', leadClass: 'lead2', lead: `Retake ${what}. ${tip}`,
+    return { textSlot: 64, anchor: true, footer: 'help', leadClass: 'lead2', lead: `Retake ${what}. ${tip}`,
       visual: <IdThumbs type={type} states={states} onRetake={null} />,
       actions: [{ label: both ? 'Retake photos' : 'Retake photo', onClick: () => again(bad[0], bad) }] }; };
 
@@ -597,6 +599,7 @@ function ModalCard({ v, set, go, titleRef }) {
   return (
     <section className="card" aria-labelledby="card-title">
       <header className={'card-h' + (v.subtitle ? ' withbody' : '')}>
+        {v.back && <Tooltip content={v.back.tip} placement="bottom" align="start"><IconButton variant="tertiary-gray" icon="arrow-left-regular" aria-label={v.back.tip} onClick={v.back.to} /></Tooltip>}
         <div className="ttlwrap"><h2 id="card-title" tabIndex={-1} ref={titleRef}>{v.title || 'Photo ID Check'}</h2>{v.subtitle && <p className="p2 hsub">{v.subtitle}</p>}</div>
         <Tooltip content="Switch Language" placement="bottom" align="end"><IconButton variant="tertiary-gray" aria-label="Switch language" icon={<img src="figma/language.svg" width="20" alt="" />} /></Tooltip></header>
       <div className="card-b">
@@ -626,7 +629,6 @@ function ModalCard({ v, set, go, titleRef }) {
           <HelpLink>Trouble connecting?</HelpLink></>
         : v.footer === 'noid' ? <HelpLink>I don’t have a photo ID</HelpLink>
         : v.footer === 'thisdevice' ? <><FLink onClick={() => go('select')}>Don’t have your phone? Continue here</FLink><HelpLink>I don’t have a photo ID</HelpLink></>
-        : v.footer === 'otherid' ? <><FLink onClick={() => { set({ fixing: false, zoom: null }); go('select'); }} back>Back to ID selection</FLink><HelpLink /></>
         : v.footer === 'start' ? <><TextLink as="button" leadingIcon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="4" y="1.5" width="8" height="13" rx="1.75" /><path d="M7 12h2" strokeLinecap="round" /></svg>} onClick={() => go('onphone')}>Use my phone instead</TextLink><span className="sep" aria-hidden="true" /><HelpLink onClick={() => set({ noIdOpen: true })}>I don’t have a photo ID</HelpLink></>
         : v.footer === 'phone' ? <TextLink as="button" leadingIcon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="4" y="1.5" width="8" height="13" rx="1.75" /><path d="M7 12h2" strokeLinecap="round" /></svg>} onClick={() => go('onphone')}>Use my phone instead</TextLink>
         : <HelpLink>{v.help || 'Need help?'}</HelpLink>}</footer>
