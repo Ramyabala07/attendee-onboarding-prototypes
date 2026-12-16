@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Attendee onboarding prototypes</title>
+<link rel="stylesheet" href="id-flow/tessera/tokens.css" />
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg-muted); font-family: Roboto, system-ui, sans-serif; color: var(--text-body); }
+  main { max-width: 880px; margin: 0 auto; padding: 64px 24px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 40px; }
+  header img { height: 24px; }
+  h1 { margin: 0 0 8px; color: var(--text-primary); }
+  .sub { margin: 0 0 32px; color: var(--text-subtle); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  a.card { display: flex; flex-direction: column; gap: 8px; padding: 20px; border-radius: var(--radius-xl); background: var(--bg-surface); border: 1px solid var(--border-subtle); box-shadow: var(--shadow-base); text-decoration: none; color: inherit; transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out); }
+  a.card:hover { border-color: var(--border-accent); box-shadow: var(--shadow-md); }
+  a.card:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .card .t { margin: 0; color: var(--text-primary); }
+  .card .d { margin: 0; color: var(--text-secondary); }
+  .card .m { margin-top: 8px; color: var(--interactive-link); }
+  .tag { align-self: flex-start; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--bg-accent); color: var(--interactive-link); }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="id-flow/tessera/talview-logo.svg" alt="Talview" /></header>
+  <h1 class="h1">Attendee onboarding prototypes</h1>
+  <p class="p1 sub">Candidate-side onboarding checks on the primary device.</p>
+  <div class="grid">
+    <a class="card" href="id-flow/">
+      <span class="tag l3">V1</span>
+      <p class="h5 t">Photo ID | Primary Device - V1</p>
+      <p class="p2 d">Photo ID check in the attendee onboarding modal: phone-first connect, ID choice, capture or upload, review, checks after submit and proctor review.</p>
+      <span class="l1 m">Open prototype →</span>
+    </a>
+  </div>
+</main>
+</body>
+</html>

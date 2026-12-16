@@ -1,0 +1,770 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ID verification on laptop</title>
+<meta name="claude:search" content="A clickable prototype of the photo ID check for candidates on a laptop webcam, shown as a fixed-size modal over the proctoring onboarding page. A side list jumps to every state: choosing an ID, automatic capture with adjustment tips inside the camera preview, switching cameras, review, submit, capture and verification errors, and camera or connection problems. Built with the Tessera design system.">
+<link rel="stylesheet" href="tessera/tokens.css">
+<link rel="stylesheet" href="tessera/bundle.css">
+<style>
+  html, body, #root { height: 100%; margin: 0; }
+  body { font-family: var(--font-sans); font-size: 14px; line-height: 20px; color: var(--text-body); background: var(--bg-muted); -webkit-font-smoothing: antialiased; }
+  * { box-sizing: border-box; }
+  .proto { display: grid; grid-template-columns: 300px 1fr; height: 100%; }
+  /* ---------- prototype navigator (not part of the product) ---------- */
+  .nav { background: var(--bg-surface); border-right: 1px solid var(--border-subtle); overflow: auto; padding: var(--space-4) var(--space-3) var(--space-8); }
+  .nav h1 { margin: 0 var(--space-2) 2px; }
+  .nav .sub { margin: 0 var(--space-2) var(--space-4); color: var(--text-subtle); }
+  .nav .settings { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); margin-bottom: var(--space-4); background: var(--bg-muted); border-radius: var(--radius-lg); }
+  .nav .group { margin: var(--space-4) var(--space-2) var(--space-1); color: var(--text-subtle); }
+  .nav button.item { display: flex; gap: var(--space-2); align-items: flex-start; width: 100%; text-align: left; border: 0; background: none; padding: 6px var(--space-2); border-radius: var(--radius-md); color: var(--text-body); font: inherit; cursor: pointer; }
+  .nav button.item:hover { background: var(--bg-muted); }
+  .nav button.item[aria-current="true"] { background: var(--bg-accent); color: var(--interactive-link); font-weight: 500; }
+  .nav button.item:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .nav .num { color: var(--text-subtle); min-width: 22px; font-variant-numeric: tabular-nums; }
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .stagewrap { flex: 1; overflow: hidden; position: relative; }
+  .caption { display: flex; gap: var(--space-4); align-items: center; padding: var(--space-3) var(--space-6); background: var(--bg-surface); border-top: 1px solid var(--border-subtle); }
+  .caption .txt { flex: 1; min-width: 0; } .caption .txt p { margin: 0; }
+
+  /* ---------- attendee onboarding page (V8 attendee: 560 x 590 modal) ---------- */
+  .stage { width: 1024px; height: 768px; position: absolute; left: 50%; top: 50%; transform-origin: center; border-radius: 8px; overflow: hidden; box-shadow: var(--shadow-xl); }
+  .lms { position: absolute; inset: 0; background: url(figma/lms-bg.png) center top / 100% auto no-repeat, #fff; }
+  .scrim { position: absolute; inset: 0; background: #000000cc; backdrop-filter: blur(5px); }
+  .dots { position: absolute; top: 28px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; }
+  .dots i { width: 12px; height: 12px; border-radius: 50%; background: #a1a1aa; display: block; }
+  .dots i.on { width: 20px; height: 20px; background: #fff; box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px #3f3f46; }
+  .dots i.done { background: #fff; }
+  .card { position: absolute; top: 76px; left: 232px; width: 560px; height: 590px; background: var(--bg-surface); border-radius: 4px; box-shadow: 10px 10px 50px 0 #0000000d; display: flex; flex-direction: column; overflow: hidden; }
+  .card-h { flex: none; padding: 16px 24px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border-subtle); }
+  .card-h .ttlwrap { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+  .card-h .hsub { margin: 0; color: var(--text-body); }
+  .card-f .qrhelp { margin: 0; color: var(--text-body); line-height: 22px; }
+  .card-f .qrhelp b { font-weight: 500; color: var(--text-tertiary); }
+  /* Primary | Header (attendee 20786:59553). Left: 20px SemiBold, line-height normal. With Body text: H3 20/30 Medium + P2 body. */
+  .card-h h2 { flex: 1; margin: 0; font-size: 20px; line-height: normal; font-weight: 600; color: var(--text-primary); }
+  .card-h.withbody h2 { line-height: 30px; font-weight: 500; }
+  h2:focus { outline: none; }
+  .card-b { flex: 1; min-height: 0; overflow: auto; padding: 24px 32px; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+  .inner { width: 100%; margin-block: auto; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .inner.top { margin-top: 0; }
+  /* review → submitting → submitted (and upload, problems): fixed top so the photos never move */
+  .inner.tight { gap: 12px; }
+  .inner.anchor { margin-top: 8px; margin-bottom: auto; }
+  /* Primary | Footer (attendee 20786:59603): divider, 12px top and bottom, 24px sides; stacked links 12px apart (Multiple Help Links), text to link 8px (Text + Help Link) */
+  .card-f.stack { flex-direction: column; gap: 12px !important; }
+  .card-f .fgroup { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .card-f .flink { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 0; background: none; cursor: pointer; font: 500 14px/20px Roboto, sans-serif; color: var(--interactive-link); white-space: nowrap; border-radius: 4px; }
+  .card-f .flink > .lbl { text-decoration: underline; text-decoration-color: currentColor; text-decoration-thickness: from-font; text-underline-position: from-font; transition: text-decoration-color var(--duration-fast) var(--ease-out); }
+  /* same as the Tessera Text Link hover: colour stays, the underline fades out — so it reads the same in light and dark */
+  .card-f .flink:hover > .lbl { text-decoration-color: transparent; }
+  .card-f .flink:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .helpic { position: relative; width: 16px; height: 16px; flex: none; overflow: hidden; }
+  .helpic i { position: absolute; background: currentColor; -webkit-mask: var(--m) center / 100% 100% no-repeat; mask: var(--m) center / 100% 100% no-repeat; }
+  /* proctor review wait (attendee 20332:59118) */
+  .waitart { position: relative; width: 273px; height: 208px; flex: none; overflow: hidden; background: var(--bg-elevated); }
+  .waitart img { position: absolute; left: 55.01px; top: 8.51px; max-width: none; }
+  .zoomview { width: 100%; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .zoomview .frame { width: 480px; max-width: 100%; }
+  .camart { position: relative; width: 168px; height: 140px; flex: none; }
+  .camart .blob { position: absolute; inset: 10px 14px; border-radius: 50%; background: #dbeafe; }
+  .camart .dev { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 96px; height: 70px; border-radius: 10px; background: #fff; border: 2px solid #1e3a8a; display: flex; align-items: center; justify-content: center; color: #1e3a8a; }
+  .camart .bad { position: absolute; right: 22px; bottom: 14px; width: 40px; height: 40px; border-radius: 50%; background: #dc2626; color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px var(--bg-surface); }
+  .qr { width: 168px; height: 168px; padding: 10px; background: #fff; border: 1px solid var(--border-subtle); border-radius: 8px; flex: none; }
+  .introart { width: 320px; height: 289px; background: var(--bg-elevated); position: relative; overflow: hidden; flex: none; }
+  .introart img { position: absolute; max-width: none; }
+  .devs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: 100%; }
+  .devcard { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 16px 20px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-surface); color: var(--text-primary); font: inherit; cursor: pointer; text-align: center; transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out), transform 150ms var(--ease-out); }
+  .devcard:hover { border-color: var(--border-accent); box-shadow: var(--shadow-md); }
+  .devcard:active { transform: scale(.98); }
+  .devcard:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .devcard[aria-pressed="true"] { border-color: var(--border-accent); background: var(--bg-accent); }
+  .devcard .pic { width: 100%; height: 132px; border-radius: 8px; background: #eff6ff; display: flex; align-items: center; justify-content: center; }
+  .devcard .rec { position: absolute; top: 24px; left: 24px; background: var(--bg-surface); color: var(--interactive-link); border: 1px solid var(--border-accent); border-radius: 999px; padding: 1px 8px; }
+  .devcard .txt { display: flex; flex-direction: column; gap: 2px; }
+  .devcard .txt span { color: var(--text-secondary); }
+  .card-f .sep { width: 1px; height: 16px; background: var(--border-subtle); }
+  /* shutter bar inside the preview (test-taker 4228:69153) */
+  .shutterbar { position: absolute; left: 0; right: 0; bottom: 0; height: 54px; background: #18181bbf; display: flex; align-items: center; justify-content: center; z-index: 3; }
+  .shutter { width: 38px; height: 38px; border-radius: 50%; border: 0; padding: 0; background: #f4f4f5; cursor: pointer; box-shadow: 0 0 0 3px #f4f4f540; }
+  .shutter:hover { background: #fff; } .shutter:active { transform: scale(.94); } .shutter:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .frame.withbar .guide { top: 5%; height: 62%; }
+  .row-actions.stack { flex-direction: column; gap: 4px; }
+  /* camera / connection error art (attendee 25411:31628) */
+  .errart { position: relative; width: 205px; height: 126px; flex: none; }
+  .errart img, .errart .ic { position: absolute; max-width: none; }
+  .errart .ic { left: 83px; top: 43px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; color: #18181b; }
+  /* upload: cards in the same layout as the review, so the photo is big enough to read */
+  .ucard { position: relative; }
+  .ucard .frame.drop { border: 1.5px dashed var(--border-strong); background: var(--bg-muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; color: var(--text-subtle); text-align: center; }
+  .ucard .frame.drop .p3 { margin: 0; }
+  .ucard .frame.busy { background: var(--bg-muted); border-color: var(--border-subtle); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--text-subtle); }
+  .ucard .frame.busy .bar { width: 60%; height: 6px; border-radius: 3px; background: var(--border-subtle); overflow: hidden; }
+  .ucard .frame.busy .bar i { display: block; height: 100%; width: 60%; background: var(--interactive-primary); }
+  .ucard .frame img.up { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .ucard .del { position: absolute; right: 8px; top: 8px; z-index: 3; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+  .ucard:hover .del, .ucard:focus-within .del { opacity: 1; }
+  .ucard .frame.uerr { border-color: var(--error-strong); background: var(--error-surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 10px; text-align: center; }
+  .ucard .frame.uerr .p3 { margin: 0; color: var(--error-emphasis); }
+  .ucard .frame.uerr b { color: var(--text-primary); }
+  .zoombtn { position: absolute; right: 8px; top: 8px; z-index: 2; }
+  .lightbox { position: absolute; inset: 0; z-index: 50; background: #000000cc; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+  .lightbox .frame { width: 880px; }
+  .lightbox p { margin: 0; color: #fff; }
+  /* upload: a file list, not a camera preview (a PDF can't be shown in a preview) */
+  .files { width: 100%; display: flex; flex-direction: column; gap: 12px; text-align: left; }
+  .frow { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); height: 84px; flex: none; }
+  .frow.drop { border: 1.5px dashed var(--border-strong); background: var(--bg-muted); }
+  .frow.err { border-color: var(--error-strong); background: var(--error-surface); }
+  .frow .thumb2 { width: 80px; height: 50px; border-radius: 4px; overflow: hidden; flex: none; background: var(--bg-muted); display: flex; align-items: center; justify-content: center; color: var(--text-subtle); }
+  .frow .thumb2 img { width: 100%; height: 100%; object-fit: cover; }
+  .frow .thumb2.pdf { background: #fef2f2; color: #b91c1c; flex-direction: column; gap: 0; border: 1px solid #fecaca; }
+  .frow .thumb2.up { background: var(--bg-accent); color: var(--interactive-link); }
+  .frow .meta2 { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .frow .meta2 .name { color: var(--text-primary); }
+  .frow .meta2 .sub { color: var(--text-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .frow .meta2 .sub.bad { color: var(--error-emphasis); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .frow .bar { height: 6px; border-radius: 3px; background: var(--border-subtle); overflow: hidden; margin-top: 4px; }
+  .frow .bar i { display: block; height: 100%; width: 60%; background: var(--interactive-primary); }
+  .frow .acts { display: flex; gap: 4px; align-items: center; flex: none; }
+  .lead2 { text-wrap: balance; max-width: 400px !important; }
+  .card-f { flex: none; border-top: 1px solid var(--border-subtle); padding: 12px 24px; display: flex; justify-content: center; }
+  .widget { position: absolute; left: 12px; bottom: 24px; width: 176px; height: 71px; background: var(--bg-surface-muted); border: 1px solid var(--border-subtle); border-radius: 8px 8px 0 0; box-shadow: 0 1px 4px #0000001a; overflow: hidden; z-index: 4; }
+  .widget .row { position: absolute; left: 7px; right: 7px; top: 6px; display: flex; justify-content: space-between; align-items: center; }
+  .widget .row .ic { display: flex; gap: 6px; align-items: center; }
+  .widget .tag { display: flex; gap: 2px; align-items: center; background: var(--bg-accent); color: var(--interactive-link); border-radius: 4px; padding: 2px 6px 2px 4px; font-size: 12px; line-height: 18px; font-weight: 500; }
+  .widget .tile { position: absolute; left: 7px; right: 7px; bottom: 0; height: 30px; border-radius: 4px 4px 0 0; overflow: hidden; background: #18181b url(figma/cam-tile.jpg) center 30% / cover; }
+  .widget .tile i { position: absolute; right: 6px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
+
+  /* ---------- camera frame (face capture A3) ---------- */
+  .frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #18181b; border-radius: 10px; overflow: hidden; border: 3px solid #18181b; flex: none; }
+  .frame.err { border-color: var(--error-strong); }
+  .feed { position: absolute; inset: 0; overflow: hidden; }
+  .feed img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .feed .bg { filter: blur(18px) brightness(.8); transform: scale(1.2); }
+  .feed .fg { transition: transform 600ms var(--ease-in-out), filter 300ms; }
+  .feed .card3 { position: absolute; inset: auto; left: 50%; top: 43%; width: 50%; height: auto; border-radius: 10px; box-shadow: 0 10px 30px #0008; transition: transform 600ms var(--ease-in-out), filter 300ms; }
+  .glare { position: absolute; inset: 0; background: radial-gradient(22% 30% at 56% 36%, #ffffffee, #ffffff88 45%, transparent 75%); }
+  .guide { position: absolute; left: 21%; width: 58%; top: 10%; height: 66%; }
+  .guide i { position: absolute; width: 28px; height: 28px; border: 0 solid #fff; transition: border-color 200ms; }
+  .guide i:nth-child(1) { left: 0; top: 0; border-width: 4px 0 0 4px; border-top-left-radius: 8px; }
+  .guide i:nth-child(2) { right: 0; top: 0; border-width: 4px 4px 0 0; border-top-right-radius: 8px; }
+  .guide i:nth-child(3) { left: 0; bottom: 0; border-width: 0 0 4px 4px; border-bottom-left-radius: 8px; }
+  .guide i:nth-child(4) { right: 0; bottom: 0; border-width: 0 4px 4px 0; border-bottom-right-radius: 8px; }
+  .guide .side { position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); display: flex; gap: 7px; align-items: center; white-space: nowrap; background: #f4f4f5; color: #18181b; border-radius: 4px; padding: 4px 12px; }
+  .guide.ok i { border-color: #4ade80; }
+  .tooltip { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; white-space: nowrap; background: #18181bd9; color: #fff; border-radius: 8px; padding: 7px 14px; font-weight: 500; z-index: 2; }
+  .tone-warn { color: #facc15; } .tone-ok { color: #4ade80; } .tone-info { color: #fff; }
+  .camswap { position: absolute; left: 10px; top: 10px; z-index: 3; width: 36px; height: 36px; border: 0; border-radius: 8px; background: #18181bbf; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .camswap:hover { background: #18181be6; } .camswap:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .corner-btn { position: absolute; left: 10px; top: 10px; z-index: 2; }
+  .ov { position: absolute; inset: 0; background: rgba(16, 24, 40, .74); text-shadow: 0 1px 2px #0006; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px 40px; text-align: center; color: #fff; }
+  .ov .x { width: 48px; height: 48px; border-radius: 50%; background: #dc2626; display: flex; align-items: center; justify-content: center; flex: none; }
+  .ov .x.sm { width: 36px; height: 36px; }
+  .ov p { margin: 0; color: #f4f4f5; max-width: 420px; }
+  .ov h4 { margin: 0; color: #fff; }
+  .ov.okov { background: rgba(0, 0, 0, .32); }
+  .okmark { width: 40px; height: 40px; border-radius: 50%; background: #16a34a; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 3px #fff, 0 4px 12px #0008; color: #fff; }
+  .thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
+  .thumbs.one { grid-template-columns: 1fr; max-width: 340px; margin: 0 auto; }
+  .thumb { display: flex; flex-direction: column; gap: 8px; align-items: center; min-width: 0; }
+  .thumb .frame { border-radius: 8px; }
+  .thumb .frame .ov { padding: 10px; gap: 6px; }
+  .meta { color: var(--text-subtle); margin: 0; }
+  .row-actions { display: flex; gap: 12px; align-items: center; justify-content: center; }
+  .optcard { width: 100%; display: flex; gap: 12px; align-items: center; padding: 8px 8px 8px 16px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); cursor: pointer; font: inherit; text-align: left; color: var(--text-primary); }
+  .optcard:hover { background: var(--bg-muted); border-color: var(--border-strong); }
+  .optcard:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .optcard > span.txt { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .optcard .chev { color: var(--text-subtle); display: flex; }
+  /* Figma icons as masks, so they take the text colour in light and dark */
+  .micon { width: 20px; height: 20px; flex: none; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
+  .form { width: 100%; display: flex; flex-direction: column; gap: 20px; text-align: left; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .art { position: relative; width: 240px; height: 176px; flex: none; }
+  .art img { position: absolute; }
+  .art .badge { position: absolute; right: 18px; bottom: 6px; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; box-shadow: 0 0 0 4px var(--bg-surface); background: var(--interactive-primary); }
+  .art .badge.err { background: #dc2626; }
+  @media (prefers-reduced-motion: reduce) { .feed .fg, .feed .card3 { transition: none; } }
+  /* collapsible prototype controls */
+  .proto { transition: grid-template-columns var(--duration-moderate) var(--ease-in-out); }
+  .proto.collapsed { grid-template-columns: 0 1fr; }
+  .proto.collapsed .nav { visibility: hidden; padding: 0; border: 0; }
+  .nav { position: relative; }
+  .nav .navtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .navshow { position: absolute; left: 12px; top: 12px; z-index: 20; }
+  .navshow button { background: var(--bg-surface) !important; box-shadow: var(--shadow-md); }
+  @media (prefers-reduced-motion: reduce) { .proto { transition: none; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+<script src="tessera/bundle.js"></script>
+<script type="text/babel" data-presets="react">
+const { Button, Icon, IconButton, TextLink, Dropdown, Toggle, Spinner, Modal, Tooltip } = window.TesseraDS;
+const { useState, useEffect, useRef, useCallback } = React;
+const A = 'figma/ttx/';
+
+/* ------------------------------------------------------------------ data */
+const ID_TYPES = [
+  { value: 'dl', label: "Driver's License", noun: "driver’s license", description: "Issued by your state", icon: 'ic-car.svg', back: true },
+  { value: 'passport', label: 'Passport', noun: 'passport', description: 'International travel document', icon: 'ic-plane.svg', back: false },
+  { value: 'national', label: 'National ID', noun: 'national ID', description: 'Government-issued ID card', icon: 'ic-shield.svg', back: true },
+];
+let IDN = 'driver’s license';
+const idt = str => typeof str !== 'string' ? str : str
+  .replace(/the ID you registered/g, `the ${IDN} you registered`)
+  .replace(/\b(your|the) ID\b/g, `your ${IDN}`)
+  .replace(/\b(This|this) ID\b/g, `$1 ${IDN}`)
+  .replace(/\ban ID\b/g, `${/^[aeiou]/i.test(IDN) ? 'an' : 'a'} ${IDN}`)
+  .replace(/^ID not readable$/, `${IDN.charAt(0).toUpperCase() + IDN.slice(1)} not readable`)
+  .replace(/^ID cut off$/, `${IDN.charAt(0).toUpperCase() + IDN.slice(1)} cut off`)
+  .replace(/^No ID found$/, `No ${IDN} found`)
+  .replace(/Turn the card over/g, `Turn your ${IDN} over`);
+const COUNTRIES = [
+  { value: 'us', label: '🇺🇸  United States of America', region: 'State', states: [['ca', 'California'], ['fl', 'Florida'], ['il', 'Illinois'], ['ny', 'New York'], ['tx', 'Texas'], ['wa', 'Washington']] },
+  { value: 'in', label: '🇮🇳  India', region: 'State', states: [['dl', 'Delhi'], ['ka', 'Karnataka'], ['mh', 'Maharashtra'], ['tn', 'Tamil Nadu'], ['tg', 'Telangana'], ['wb', 'West Bengal']] },
+  { value: 'uk', label: '🇬🇧  United Kingdom', region: 'Nation', states: [['en', 'England'], ['ni', 'Northern Ireland'], ['sc', 'Scotland'], ['wl', 'Wales']] },
+  { value: 'ae', label: '🇦🇪  United Arab Emirates', region: 'Emirate', states: [['ad', 'Abu Dhabi'], ['du', 'Dubai'], ['sh', 'Sharjah'], ['aj', 'Ajman']] },
+  { value: 'ca', label: '🇨🇦  Canada', region: 'Province', states: [['ab', 'Alberta'], ['bc', 'British Columbia'], ['on', 'Ontario'], ['qc', 'Quebec']] },
+];
+const CAMERAS = [
+  { value: 'int', label: 'Integrated webcam' },
+  { value: 'usb', label: 'Logitech C920' },
+  { value: 'rear', label: 'Surface rear camera' },
+];
+/* live adjustments: tooltip inside the preview */
+const TIPS = {
+  ready:  { tone: 'info', icon: 'info', text: 'Hold your ID inside the frame', sim: {} },
+  far:    { tone: 'warn', icon: 'arrows-left-right', text: 'Move the ID closer', sim: { scale: 0.62 } },
+  cutoff: { tone: 'warn', icon: 'expand', text: 'Move the ID left to fit all corners', sim: { x: 26 } },
+  glare:  { tone: 'warn', icon: 'circle-exclamation', text: 'Tilt the ID to remove glare', sim: { glare: true } },
+  blur:   { tone: 'warn', icon: 'circle-exclamation', text: 'Hold the ID still', sim: { blur: 4 } },
+  dark:   { tone: 'warn', icon: 'circle-exclamation', text: 'Too dark. Turn on a light', sim: { dark: true } },
+  hold:   { tone: 'ok', icon: 'circle-check', text: 'Looks good. Hold still', sim: {} },
+};
+/* quality checks: run when the candidate submits, shown on the side that failed */
+const CAPTURE_FAILS = {
+  side:   { short: 'Wrong side', desc: 'This is the back of your ID. Show the side with your photo.', sim: { back: true } },
+  cutoff: { short: 'ID cut off', desc: 'Part of your ID is outside the frame. Fit all four corners in the frame.', sim: { x: 26 } },
+  glare:  { short: 'Glare on the ID', desc: 'Glare hides some details. Tilt your ID away from the light.', sim: { glare: true } },
+  blur:   { short: 'Blurry photo', desc: "The text is blurry. Rest your elbows on the desk and hold your ID still.", sim: { blur: 5 } },
+  dark:   { short: 'Too dark', desc: 'The photo is too dark. Turn on a light or face a window.', sim: { dark: true } },
+  noid:   { short: 'No ID found', desc: "There’s no ID in the photo. Hold your ID inside the frame.", sim: { none: true } },
+};
+/* upload problems: shown in the upload box */
+const UPLOAD_ERR = {
+  type: { title: 'File type not supported', desc: 'Upload a JPG or PNG.', btn: 'Choose another photo' },
+  size: { title: 'Photo is over 10 MB', desc: 'Upload a photo under 10 MB.', btn: 'Choose another photo' },
+  res:  { title: 'Photo too small to read', desc: 'Upload a photo at least 1,000 pixels wide.', btn: 'Choose another photo' },
+  net:  { title: 'Upload didn’t finish', desc: 'Check your connection, then retry.', btn: 'Retry upload' },
+  read: { title: 'Can’t read this photo', desc: 'Glare hides some details. Upload a photo without glare.', btn: 'Choose another photo' },
+};
+
+/* ------------------------------------------------------------------ camera feed (stand-in for the webcam) */
+function Feed({ side = 'front', sim = {}, stream, captured }) {
+  if (stream && !captured) return <div className="feed"><LiveVideo stream={stream} /></div>;
+  const s = sim.scale ?? 1, x = sim.x ?? 0;
+  if (captured) return (<div className="feed" style={{ filter: sim.dark ? 'brightness(.3)' : 'none' }}>
+    <img src={A + (side === 'back' ? 'cap-back.jpg' : 'cap-front.jpg')} alt="" style={{ filter: sim.blur ? `blur(${sim.blur}px)` : 'none', transform: x ? `translateX(${x}%)` : 'none' }} />
+    {sim.glare && <div className="glare" />}</div>);
+  return (
+    <div className="feed" style={{ filter: sim.dark ? 'brightness(.3)' : 'none' }}>
+      <img className="bg" src={A + 'feed-front.jpg'} alt="" />
+      {sim.none ? null : side === 'back' || sim.back
+        ? <img className="card3" src={A + 'cap-back.jpg'} alt="" style={{ transform: `translate(calc(-50% + ${x}%), -50%) scale(${s}) rotate(-2deg)`, filter: sim.blur ? `blur(${sim.blur}px)` : 'none' }} />
+        : <img className="fg" src={A + 'feed-front.jpg'} alt="" style={{ transform: `translateX(${x}%) scale(${s})`, filter: sim.blur ? `blur(${sim.blur}px)` : 'none' }} />}
+      {sim.glare && <div className="glare" />}
+    </div>
+  );
+}
+function LiveVideo({ stream }) {
+  const ref = useRef(null);
+  useEffect(() => { if (ref.current && stream) ref.current.srcObject = stream; }, [stream]);
+  return <video ref={ref} autoPlay playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }} />;
+}
+const MIcon = ({ src, size = 20, style }) => <span className="micon" aria-hidden="true" style={{ '--m': `url(${A + src})`, width: size, height: size, ...style }} />;
+
+/* ------------------------------------------------------------------ building blocks */
+/* Camera frame: live guide, captured image, error, problem */
+function IdFrame({ mode = 'guide', side = 'front', sideLabel, tip, count, sim, stream, error, onRetake, camera, onSwap, note, onShutter }) {
+  const t = tip && TIPS[tip];
+  const rear = camera === 'rear';
+  const cam = CAMERAS.find(c => c.value === camera);
+  return (
+    <div className={'frame' + (mode === 'error' ? ' err' : '') + (onShutter && mode === 'guide' ? ' withbar' : '')} role="group" aria-label={mode === 'guide' ? `Camera preview, ${sideLabel}` : sideLabel || 'Camera'}>
+      {mode === 'loading' ? <div className="ov" style={{ background: '#52525b' }}><Spinner size={24} color="white" label={null} /><p className="p2">Starting your camera…</p></div>
+      : mode === 'problem' ? null
+      : mode === 'guide' && rear ? <div className="feed" style={{ background: 'linear-gradient(#52525b,#27272a)' }} />
+      : <Feed side={side} sim={sim || t?.sim} stream={stream} captured={mode === 'captured' || mode === 'error'} />}
+      {mode === 'guide' && !rear && <>
+        <div className={'guide' + (tip === 'hold' ? ' ok' : '')} aria-hidden="true"><i /><i /><i /><i />
+          <span className="side p2"><img src={A + 'id-card.svg'} width="19" alt="" />{sideLabel}</span></div>
+        {note ? <div className="tooltip p2" role="status"><span className="tone-info"><Icon name="video-camera" size={16} /></span>{note}</div>
+          : t && <div className="tooltip p2" role="status" aria-live="polite"><span className={'tone-' + t.tone}><Icon name={t.icon} size={16} /></span>{idt(t.text)}{count ? `… ${count}` : ''}</div>}
+      </>}
+      {mode === 'guide' && rear && <div className="ov"><h4 className="h4">This camera faces away from you</h4>
+        <p className="p2">Use the camera button at the top left to switch to a camera that faces you.</p></div>}
+      {onSwap && (mode === 'guide' || mode === 'loading') &&
+        <span className="camswap-wrap" style={{ position: 'absolute', left: 10, top: 10, zIndex: 3 }}><Tooltip content="Switch camera" placement="bottom" align="start">
+          <button className="camswap" style={{ position: 'static' }} onClick={onSwap} aria-label={`Switch camera. Using ${cam?.label}`}>
+          <MIcon src="camera-rotate.svg" style={{ color: '#fff' }} /></button></Tooltip></span>}
+      {onRetake && mode === 'captured' && <span className="corner-btn"><Tooltip content="Retake photo" placement="bottom" align="start"><IconButton variant="overlay" aria-label={`Retake ${sideLabel || 'photo'}`} icon="arrow-rotate-right" onClick={onRetake} /></Tooltip></span>}
+      {onShutter && mode === 'guide' && <div className="shutterbar"><Tooltip content="Take photo" placement="top"><button className="shutter" aria-label={`Take photo of the ${sideLabel}`} disabled={rear} onClick={onShutter} /></Tooltip></div>}
+      {(mode === 'error' || mode === 'problem') && error && <div className="ov" role="alert" style={mode === 'problem' ? { background: 'none' } : undefined}>
+        <span className="x"><Icon name={error.icon || 'xmark-regular'} size={24} style={{ color: '#fff' }} /></span>
+        <h4 className="h4">{idt(error.title)}</h4>{error.desc && <p className="p2">{idt(error.desc)}</p>}</div>}
+    </div>
+  );
+}
+/* Upload: one card per side in the review layout. Empty drop zone, uploading, photo (delete on hover), or a problem. JPG and PNG only. */
+function UploadCard({ label, st, onPick, onRemove, locked, ok }) {
+  const isErr = st && st.startsWith('err:'); const e = isErr && UPLOAD_ERR[st.slice(4)];
+  return <div className="thumb ucard"><p className="l1" style={{ margin: 0, color: 'var(--text-primary)' }}>{label}</p>
+    {!st ? <div className="frame drop" role="group" aria-label={`Upload ${label}`}>
+        <Icon name="upload-regular" size={20} /><p className="p3">Drag a photo here, or</p>
+        <Button variant="secondary-gray" onClick={onPick}>Choose photo</Button><p className="p3">JPG or PNG, up to 10 MB</p></div>
+    : st === 'busy' ? <div className="frame busy" role="status" aria-live="polite"><Spinner size={20} color="blue" label={null} /><span className="p3">Uploading…</span>
+        <span className="bar" role="progressbar" aria-label={`Uploading ${label}`} aria-valuenow="60" aria-valuemin="0" aria-valuemax="100"><i /></span></div>
+    : isErr ? <div className="frame uerr" role="alert"><b className="l2">{e.title}</b><p className="p3">{e.desc}</p>
+        <Button variant="secondary-gray" onClick={onPick}>{e.btn}</Button></div>
+    : <div className="frame"><img className="up" src={A + (label.startsWith('Back') ? 'cap-back.jpg' : 'cap-front.jpg')} alt={`Uploaded ${label}`} />
+        {ok && <div className="ov okov"><span className="okmark"><Icon name="check" size={20} label="Accepted" /></span></div>}
+        {!ok && !locked && <span className="del"><Tooltip content="Remove photo" placement="bottom" align="end"><IconButton variant="overlay" aria-label={`Remove ${label}`} icon="trash-can" onClick={onRemove} /></Tooltip></span>}</div>}
+  </div>;
+}
+function FileList({ type, files = {}, onPick, onRemove, locked, ok }) {
+  const sides = type.back ? ['front', 'back'] : ['front'];
+  return <div className={'thumbs' + (sides.length === 1 ? ' one' : '')}>{sides.map(sd => { const label = type.back ? `${sd === 'front' ? 'Front' : 'Back'} of ${type.label}` : `Photo page of ${type.label}`;
+    return <UploadCard key={sd} label={label} st={files[sd]} locked={locked} ok={ok} onPick={() => onPick && onPick(sd)} onRemove={() => onRemove && onRemove(sd)} />; })}</div>;
+}
+/* Front and back side by side: review, submitted, verification errors */
+function IdThumbs({ type, states = {}, onRetake, onZoom }) {
+  const sides = type.back ? ['front', 'back'] : ['front'];
+  return (
+    <div className={'thumbs' + (sides.length === 1 ? ' one' : '')}>
+      {sides.map(s => { const st = states[s]; const label = `${s === 'front' ? 'Front' : 'Back'} of ${type.label}`;
+        return <div key={s} className="thumb"><p className="l1" style={{ margin: 0, color: 'var(--text-primary)' }}>{label}</p>
+          <div className={'frame' + (st?.err ? ' err' : '')}>
+            <Feed side={s} captured sim={{}} />
+            {onRetake && !st && <span className="corner-btn"><Tooltip content="Retake photo" placement="bottom" align="start"><IconButton variant="overlay" aria-label={`Retake ${label}`} icon="arrow-rotate-right" onClick={() => onRetake(s)} /></Tooltip></span>}
+            {onZoom && !st && <span className="zoombtn"><Tooltip content="View larger" placement="bottom" align="end"><IconButton variant="overlay" aria-label={`View ${label} larger`} icon="magnifying-glass-plus" onClick={() => onZoom(s)} /></Tooltip></span>}
+            {st?.ok && <div className="ov okov"><span className="okmark"><Icon name="check" size={20} label="Accepted" /></span></div>}
+            {st?.err && <div className="ov" role="alert"><span className="x sm"><Icon name="xmark-regular" size={16} style={{ color: '#fff' }} /></span><p className="l1" style={{ color: '#fff' }}>{idt(st.err)}</p></div>}
+          </div></div>; })}
+    </div>
+  );
+}
+/* Device illustrations for the choice screen (light art on a fixed light tile) */
+function PhoneArt() {
+  return <svg width="150" height="112" viewBox="0 0 150 112" aria-hidden="true">
+    <ellipse cx="75" cy="104" rx="46" ry="5" fill="#bfdbfe" />
+    <rect x="50" y="6" width="52" height="96" rx="9" fill="#1e3a8a" />
+    <rect x="54" y="14" width="44" height="80" rx="4" fill="#fff" />
+    <rect x="69" y="9" width="14" height="2.5" rx="1.25" fill="#3b82f6" />
+    <rect x="59" y="36" width="34" height="22" rx="3" fill="#dbeafe" stroke="#2563eb" strokeWidth="1.5" />
+    <circle cx="67" cy="45" r="4" fill="#60a5fa" /><rect x="62" y="51" width="10" height="3" rx="1.5" fill="#60a5fa" />
+    <rect x="75" y="42" width="14" height="2.5" rx="1.25" fill="#93c5fd" /><rect x="75" y="47" width="10" height="2.5" rx="1.25" fill="#93c5fd" />
+    <path d="M57 31v-5h5M95 31v-5h-5M57 63v5h5M95 63v5h-5" stroke="#2563eb" strokeWidth="2" fill="none" strokeLinecap="round" />
+    <circle cx="76" cy="82" r="6" fill="#2563eb" />
+    <circle cx="108" cy="24" r="12" fill="#16a34a" stroke="#eff6ff" strokeWidth="3" />
+    <path d="M102.5 24l4 4 7-8" stroke="#fff" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>;
+}
+function UploadArt() {
+  return <svg width="150" height="112" viewBox="0 0 150 112" aria-hidden="true">
+    <ellipse cx="75" cy="104" rx="46" ry="5" fill="#bfdbfe" />
+    <path d="M44 8h44l18 18v72a4 4 0 0 1-4 4H44a4 4 0 0 1-4-4V12a4 4 0 0 1 4-4z" fill="#fff" stroke="#1e3a8a" strokeWidth="2" />
+    <path d="M88 8v14a4 4 0 0 0 4 4h14" fill="#dbeafe" stroke="#1e3a8a" strokeWidth="2" />
+    <rect x="50" y="38" width="46" height="29" rx="3" fill="#dbeafe" stroke="#2563eb" strokeWidth="1.5" />
+    <circle cx="61" cy="50" r="5" fill="#60a5fa" /><rect x="55" y="58" width="12" height="3.5" rx="1.75" fill="#60a5fa" />
+    <rect x="71" y="46" width="19" height="3" rx="1.5" fill="#93c5fd" /><rect x="71" y="52" width="14" height="3" rx="1.5" fill="#93c5fd" />
+    <rect x="50" y="76" width="30" height="3" rx="1.5" fill="#cbd5e1" /><rect x="50" y="83" width="22" height="3" rx="1.5" fill="#cbd5e1" />
+    <circle cx="106" cy="78" r="16" fill="#2563eb" stroke="#eff6ff" strokeWidth="3" />
+    <path d="M106 86V70M99 77l7-7 7 7" stroke="#fff" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>;
+}
+function IntroArt() {
+  return <div className="introart" aria-hidden="true">
+    <img src="figma/intro-id-1.svg" width="177.564" height="177.564" alt="" style={{ left: -59 + (203.25 - 177.564) / 2, top: 85 + (203.25 - 177.564) / 2, transform: 'rotate(-9.04deg)' }} />
+    <img src="figma/intro-id-2.svg" width="192.438" height="185.516" alt="" style={{ left: 57 + (228.061 - 192.438) / 2, top: -39 + (222.803 - 185.516) / 2, transform: 'rotate(12.51deg)' }} />
+    <img src="figma/intro-id-3.svg" width="192.503" height="192.503" alt="" style={{ left: 117 + (236.596 - 192.503) / 2, top: 100 + (236.596 - 192.503) / 2, transform: 'rotate(15.35deg)' }} />
+  </div>;
+}
+function LaptopArt() {
+  return <svg width="150" height="112" viewBox="0 0 150 112" aria-hidden="true">
+    <ellipse cx="75" cy="104" rx="58" ry="5" fill="#bfdbfe" />
+    <rect x="28" y="14" width="94" height="64" rx="6" fill="#1e3a8a" />
+    <rect x="33" y="22" width="84" height="51" rx="2" fill="#fff" />
+    <circle cx="75" cy="18" r="1.8" fill="#60a5fa" />
+    <path d="M18 80h114l-6 14H24z" fill="#3b82f6" /><rect x="64" y="82" width="22" height="3" rx="1.5" fill="#1e3a8a" />
+    <rect x="52" y="34" width="46" height="29" rx="3" fill="#dbeafe" stroke="#2563eb" strokeWidth="1.5" />
+    <circle cx="63" cy="46" r="5" fill="#60a5fa" /><rect x="57" y="54" width="12" height="3.5" rx="1.75" fill="#60a5fa" />
+    <rect x="73" y="42" width="19" height="3" rx="1.5" fill="#93c5fd" /><rect x="73" y="48" width="14" height="3" rx="1.5" fill="#93c5fd" />
+    <path d="M47 33v-5h5M103 33v-5h-5M47 64v5h5M103 64v5h-5" stroke="#2563eb" strokeWidth="2" fill="none" strokeLinecap="round" />
+  </svg>;
+}
+function CamArt({ icon }) {
+  /* laptop from attendee "Unsupported Camera Detected"; the icon on the screen changes per error */
+  return <div className="errart" aria-hidden="true">
+    <img src="figma/err-lap-1.svg" width="189.215" height="124.307" style={{ left: 7.91, top: 0 }} alt="" />
+    <img src="figma/err-lap-2.svg" width="205" height="10.88" style={{ left: 0, top: 115.12 }} alt="" />
+    <img src="figma/err-lap-3.svg" width="178.53" height="104.975" style={{ left: 12.99, top: 4.94 }} alt="" />
+    <img src="figma/err-lap-4.svg" width="40.704" height="4.022" style={{ left: 83.86, top: 115.12 }} alt="" />
+    {icon ? <span className="ic"><Icon name={icon} size={32} /></span> : <img src="figma/err-camslash.svg" width="35.09" height="35.106" style={{ left: 81.63 + 1.95, top: 41.4 + 1.95 }} alt="" />}
+    <img src="figma/err-dot-1.svg" width="7.374" height="7.326" style={{ left: 100.28, top: 7.33 }} alt="" />
+    <img src="figma/err-dot-2.svg" width="2.949" height="2.93" style={{ left: 112.09, top: 10.26 }} alt="" />
+  </div>;
+}
+function QrCode() {
+  const n = 25, cells = [];
+  let x = 7; const rnd = () => (x = (x * 9301 + 49297) % 233280) / 233280;
+  const finder = (r, c) => [[0, 0], [0, n - 7], [n - 7, 0]].some(([a, b]) => r >= a && r < a + 7 && c >= b && c < b + 7);
+  const finderOn = (r, c) => { for (const [a, b] of [[0, 0], [0, n - 7], [n - 7, 0]]) { if (r >= a && r < a + 7 && c >= b && c < b + 7) { const i = r - a, j = c - b; return i === 0 || i === 6 || j === 0 || j === 6 || (i >= 2 && i <= 4 && j >= 2 && j <= 4); } } return false; };
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { const on = finder(r, c) ? finderOn(r, c) : rnd() > 0.52; if (on) cells.push(<rect key={r * n + c} x={c} y={r} width="1" height="1" />); }
+  return <svg className="qr" viewBox={`0 0 ${n} ${n}`} role="img" aria-label="QR code to open the check on your phone" shapeRendering="crispEdges"><g fill="#18181b">{cells}</g></svg>;
+}
+function IdArt({ badge }) {
+  return (
+    <div className="art" aria-hidden="true">
+      <img src="figma/id-a.svg" style={{ width: 120, left: 0, top: 70, transform: 'rotate(-9deg)' }} />
+      <img src="figma/id-b.svg" style={{ width: 130, left: 56, top: 0, transform: 'rotate(12.5deg)' }} />
+      <img src="figma/id-c.svg" style={{ width: 128, left: 108, top: 56, transform: 'rotate(15deg)' }} />
+      {badge && <span className={'badge' + (badge === 'err' ? ' err' : '')}><Icon name={badge === 'err' ? 'xmark-regular' : 'time'} size={24} /></span>}
+    </div>
+  );
+}
+/* Text Link from the attendee footer: L1, interactive-link, underlined; help links lead with the Figma "Help" icon */
+const HelpIcon = () => <span className="helpic" aria-hidden="true">
+  <i style={{ '--m': 'url(figma/help-b.svg)', width: 9.16406, height: 9.16406, left: 2, top: 2 }} />
+  <i style={{ '--m': 'url(figma/help-a.svg)', width: 7.34344, height: 7.34344, left: 2 + 4.6524, top: 2 + 4.656 }} /></span>;
+const FLink = ({ children, onClick, help }) => <button type="button" className="flink" onClick={onClick}>{help && <HelpIcon />}<span className="lbl">{children}</span></button>;
+const HelpLink = ({ children = 'Need help?', onClick }) => <FLink help onClick={onClick}>{children}</FLink>;
+
+/* ------------------------------------------------------------------ screens */
+function useScreens(ctx, set, go, cam) {
+  const type = ID_TYPES.find(t => t.value === ctx.idType) || ID_TYPES[0];
+  const side = ctx.side, Side = side === 'front' ? 'Front' : 'Back';
+  IDN = type.noun;
+  const N = type.noun, sw = type.back ? side : 'photo page';
+  const sideLabel = type.back ? `${Side} of ${type.label}` : `Photo page of ${type.label}`;
+  const left = ctx.maxAttempts - ctx.attempt;
+  const attemptsText = left > 0 ? `${left} ${left === 1 ? 'attempt' : 'attempts'} left` : 'No attempts left';
+  const up = ctx.method === 'upload';
+  const toSelect = () => { set({ fixing: false, zoom: null }); go('select'); };
+  /* fix: the sides still to retake after a failed check; each retake returns to the review once they are all done */
+  const again = (s, fix) => { set({ fixing: fix || false }); return go('capture', { side: s, auto: true }); };
+  const fixLeft = ctx.fixing ? ctx.fixing.filter(x => x !== side) : null;
+  const nextAfterReview = () => ctx.fixing ? (fixLeft.length ? again(fixLeft[0], fixLeft) : (set({ fixing: false }), go('reviewAll')))
+    : (side === 'front' && type.back) ? again('back') : go('reviewAll');
+  const swap = ctx.multiCam ? cam.swap : null;
+  const S = {};
+
+  const devcard = (key, Art, label, desc, onClick, rec) => <button className="devcard" aria-pressed={ctx.picked === key} onClick={onClick}>
+    <span className="pic"><Art /></span>
+    {rec && <span className="rec l3">Recommended</span>}
+    <span className="txt"><b className="h5">{label}</b><span className="p3">{desc}</span></span></button>;
+  S.method = () => ({ footer: 'otherid', heading: `How do you want to submit your ${N}?`,
+    body2: <div className="devs">
+      {devcard('camera', LaptopArt, 'Take photos', 'With your webcam', () => { set({ picked: 'camera' }); go('camloading', { side: 'front', auto: true, method: 'camera' }); })}
+      {devcard('upload', UploadArt, 'Upload photos', 'JPG or PNG, up to 10 MB', () => { set({ picked: 'upload' }); go('upload', { method: 'upload' }); })}
+    </div> });
+  S.connect = () => ({ tight: true, subtitle: 'Connect your smartphone or tablet', footer: 'connect',
+    body: <><img src="figma/qr-code.svg" width="232" height="232" alt="QR code to open the photo ID check on your smartphone or tablet" />
+      <p className="p1" style={{ margin: 0, color: 'var(--text-primary)', maxWidth: 352 }}>Scan the QR code and follow the instructions on your smartphone or tablet.</p>
+      <Actions actions={[{ label: 'Continue', onClick: () => go('onphone') }]} /></> });
+  S.onphone = () => ({ footer: 'thisdevice', art: <IntroArt />,
+    lead: 'Follow the steps on your smartphone or tablet to finish your photo ID check.' });
+
+  S.select = () => ({ footer: 'noid', top: true,
+    body: <div className="form">
+      <div className="pair">{/* state list follows the country; disabled until a country is detected or chosen */}
+        <Dropdown variant="underline" searchable label="Country that issued your ID" placeholder="Select country" value={ctx.country || undefined}
+          onValueChange={v => set({ country: v, state: undefined })} options={COUNTRIES.map(c => ({ value: c.value, label: c.label }))} />
+        <Dropdown key={ctx.country || 'none'} variant="underline" searchable disabled={!ctx.country}
+          label={`${(COUNTRIES.find(c => c.value === ctx.country) || {}).region || 'State'} where it was issued`}
+          placeholder={ctx.country ? `Select ${((COUNTRIES.find(c => c.value === ctx.country) || {}).region || 'state').toLowerCase()}` : 'Select a country first'} value={ctx.state || undefined} onValueChange={v => set({ state: v })}
+          options={(COUNTRIES.find(c => c.value === ctx.country) || { states: [] }).states.map(([value, label]) => ({ value, label }))} />
+      </div>
+      <div role="group" aria-labelledby="type-h" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <p id="type-h" className="h5" style={{ margin: 0, color: 'var(--text-primary)' }}>Type of ID</p>
+        {ID_TYPES.map(t => <button key={t.value} className="optcard" onClick={() => { set({ idType: t.value }); ctx.allowUpload ? go('method') : go('camloading', { side: 'front', auto: true }); }}>
+          <MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3" style={{ color: 'var(--text-secondary)' }}>{t.description}</span></span></button>)}
+      </div>
+    </div> });
+
+  S.capture = (p = {}) => ({ footer: 'otherid', leadClass: 'lead2', reserveCta: true,
+    lead: (side === 'front' ? `Hold the ${sw} of your ${N} inside the frame.` : `Turn your ${N} over and hold the back inside the frame.`)
+      + (ctx.manual ? ' Take the photo when it’s steady.' : ' We’ll take the photo when it’s steady.'),
+    visual: <IdFrame mode="guide" side={side} sideLabel={sideLabel} tip={ctx.tip || p.tip || 'ready'} count={ctx.count}
+      stream={cam.stream} camera={ctx.camera} onSwap={swap} note={ctx.camNote} onShutter={ctx.manual ? () => go('review', { side }) : null} /> });
+
+  S.upload = (p = {}) => {
+    const files = { front: p.front, back: p.back };
+    const need = type.back ? ['front', 'back'] : ['front'];
+    const ready = need.every(k => files[k] === 'jpg');
+    const upd = (k, v) => go('upload', { method: 'upload', front: p.front, back: p.back, [k]: v });
+    return { textSlot: 64, anchor: true, footer: p.submitting ? 'help' : 'otherid', leadClass: 'lead2',
+      lead: p.checked ? `We couldn’t read one photo. Choose another, then submit again.`
+        : type.back ? `Upload the front and back of your ${N}. Every detail must be readable.` : `Upload the photo page of your ${N}. Every detail must be readable.`,
+      visual: <FileList type={type} files={files} locked={p.submitting} onPick={k => upd(k, 'busy')} onRemove={k => upd(k, undefined)} />,
+      actions: [{ label: 'Submit ID', disabled: !ready, loading: p.submitting, onClick: () => go('upload', { method: 'upload', front: p.front, back: p.back, submitting: true }) },
+] }; };
+  S.camloading = () => ({ ...S.capture('loading'), visual: <IdFrame mode="loading" camera={ctx.camera} onSwap={swap} /> });
+
+  S.review = () => ({ footer: 'otherid', leadClass: 'lead2',
+    lead: `Check that the text is sharp and all four corners of your ${N} show.`,
+    visual: <IdFrame mode="captured" side={side} sideLabel={sideLabel} onRetake={() => again(side, ctx.fixing || undefined)} />,
+    actions: [{ label: (ctx.fixing ? fixLeft.length : (side === 'front' && type.back)) ? 'Next' : 'Continue', onClick: nextAfterReview }] });
+
+  S.reviewAll = (p = {}) => {
+    const all = type.back ? ['front', 'back'] : ['front'];
+    return { textSlot: 64, anchor: true, footer: p.submitting ? 'help' : 'otherid',
+      lead: type.back ? `Check that every detail on both sides of your ${N} is readable.` : `Check that every detail on the photo page of your ${N} is readable.`, leadClass: 'lead2',
+      visual: <IdThumbs type={type} onRetake={p.submitting ? null : s => again(s, [s])} />,
+      actions: [{ label: 'Retake', variant: 'secondary-gray', disabled: p.submitting, onClick: () => again(all[0], all) },
+        { label: 'Submit ID', onClick: () => go('reviewAll', { submitting: true }), loading: p.submitting }] }; };
+
+  S.submitted = () => ({ textSlot: 64, anchor: true, footer: 'help', heading: 'ID submission successful',
+    lead: ctx.proctor ? `A proctor will review your ${N} next.` : `Your ${N} is saved.`, leadClass: 'lead2',
+    visual: up ? <FileList type={type} files={{ front: 'jpg', back: 'jpg' }} locked ok /> : <IdThumbs type={type} states={{ front: { ok: 1 }, back: { ok: 1 } }} />,
+    /* with a proctor in the loop the screen moves on by itself, so the reserved button slot holds still */
+    reserveCta: !!ctx.proctor,
+    actions: ctx.proctor ? undefined : [{ label: 'Continue', onClick: () => go('connect') }] });
+  S.proctorWait = () => ({ footer: 'help', title: 'Proctor Is Reviewing Your ID',
+    art: <div className="waitart" aria-hidden="true"><img src="figma/wait-character.svg" width="142.118" height="221.882" alt="" /></div>,
+    lead: `A proctor is checking your ${N}. This usually takes a few minutes. Keep this screen open.`,
+    actions: [], meta: <Spinner size={24} color="blue" label="Waiting for the proctor" /> });
+
+  S.capfail = (p) => {
+    const bad = (type.back ? ['front', 'back'] : ['front']).filter(k => p[k]); const both = bad.length > 1;
+    const states = {}; bad.forEach(k => { states[k] = { err: CAPTURE_FAILS[p[k]].short }; });
+    const one = CAPTURE_FAILS[p[bad[0]]];
+    const what = !type.back ? `the photo page of your ${N}` : both ? `both sides of your ${N}` : `the ${bad[0]} of your ${N}`;
+    const tip = both && p.front !== p.back ? 'Each photo shows the reason.' : idt(one.desc).split('. ').slice(-1)[0];
+    return { textSlot: 64, anchor: true, footer: 'otherid', leadClass: 'lead2', lead: `Retake ${what}. ${tip}`,
+      visual: <IdThumbs type={type} states={states} onRetake={null} />,
+      actions: [{ label: both ? 'Retake photos' : 'Retake photo', onClick: () => again(bad[0], bad) }] }; };
+
+  const camErr = (title, desc, btn = 'Retry camera', icon, help = 'How to allow camera access?') => () => ({ footer: 'help', help, title, art: <CamArt icon={icon} />, lead: desc,
+    actions: [{ label: btn, leadingIcon: <Icon name="refresh" />, onClick: () => go('camloading', { side, auto: true }) }] });
+  S.camblocked = camErr('Camera Access Blocked', 'Select the camera icon in the address bar, set Camera to Allow, then retry.');
+  S.caminuse = camErr('Camera In Use', 'Close Zoom, Teams, Meet or any other tab using your camera, then retry.', 'Retry camera', 'video-camera', 'How to free up your camera?');
+  S.camnone = camErr('No Camera Found', 'Connect a webcam, or open the privacy shutter on your camera.', 'Retry camera', 'video-off', 'How to connect a camera?');
+  S.camlost = camErr('Camera Disconnected', 'Reconnect your camera and retry. Photos you already took are saved.', 'Retry camera', 'video-off', 'How to reconnect your camera?');
+  S.netlost = () => ({ footer: 'help', help: 'How to fix your connection?', title: 'Connection Lost', art: <CamArt icon="wifi-poor" />,
+    lead: "Your photos are saved. We'll submit them when you're back online.",
+    meta: <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><Spinner size={16} color="blue" label={null} />Trying again in 8 seconds</span>,
+    actions: [{ label: 'Retry now', variant: 'secondary-gray', onClick: () => go('reviewAll', { submitting: true }) }] });
+  return S;
+}
+
+/* ------------------------------------------------------------------ modal */
+function Actions({ actions = [], meta, reserve, stack }) {
+  /* capture screens keep an empty slot the height of a button, so the preview stays put when "Next" appears */
+  if (!actions.length && !meta) return reserve ? <div aria-hidden="true" style={{ height: 36, flex: 'none' }} /> : null;
+  return (<div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
+    {meta && <span className="p3 meta">{meta}</span>}
+    <div className={'row-actions' + (stack ? ' stack' : '')}>{actions.map(a => <Button key={a.label} variant={a.variant || 'primary'} onClick={a.onClick} disabled={a.disabled} loading={a.loading} leadingIcon={a.leadingIcon}>{a.label}</Button>)}</div>
+  </div>);
+}
+function ModalCard({ v, set, go, titleRef }) {
+  return (
+    <section className="card" aria-labelledby="card-title">
+      <header className={'card-h' + (v.subtitle ? ' withbody' : '')}>
+        <div className="ttlwrap"><h2 id="card-title" tabIndex={-1} ref={titleRef}>{v.title || 'Photo ID Check'}</h2>{v.subtitle && <p className="p2 hsub">{v.subtitle}</p>}</div>
+        <Tooltip content="Switch Language" placement="bottom" align="end"><IconButton variant="tertiary-gray" aria-label="Switch language" icon={<img src="figma/language.svg" width="20" alt="" />} /></Tooltip></header>
+      <div className="card-b">
+        <div className={'inner' + (v.top ? ' top' : '') + (v.anchor ? ' anchor' : '') + (v.tight ? ' tight' : '')}>{v.body || (v.art ? <>
+          {/* attendee error / status pattern: title, illustration, message, action */}
+          {v.heading && <p className="h4" style={{ margin: 0, color: 'var(--text-primary)', maxWidth: 420 }}>{v.heading}</p>}
+          {v.art}
+          <p className="p1" style={{ margin: 0, color: 'var(--text-secondary)', maxWidth: 440 }}>{v.lead}</p>
+          <Actions actions={v.actions} meta={v.meta} />
+        </> : <>
+          {v.textSlot ? <div style={{ height: v.textSlot, flex: 'none', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: 2 }}>
+            {/* fixed-height text slot: the images below keep the same position from review to submitted */}
+            {v.heading && <p className="h4" style={{ margin: 0, color: 'var(--text-primary)' }}>{v.heading}</p>}
+            {v.lead && <p className={'p1 ' + (v.leadClass || '')} style={{ margin: 0, color: 'var(--text-secondary)', maxWidth: 480 }}>{v.lead}</p>}
+          </div> : <>
+          {v.heading && <p className="h4" style={{ margin: 0, color: 'var(--text-primary)' }}>{v.heading}</p>}
+          {v.lead && <p className={'p1 ' + (v.leadClass || '')} style={{ margin: v.heading ? '-8px 0 0' : 0, color: 'var(--text-secondary)', maxWidth: 480 }}>{v.lead}</p>}</>}
+          {v.visual}
+          {v.body2}
+          <Actions actions={v.actions} meta={v.meta} reserve={v.reserveCta} stack={v.stack} />
+          {v.link}
+        </>)}</div>
+      </div>
+      <footer className={'card-f' + (['connect', 'thisdevice', 'otherid'].includes(v.footer) ? ' stack' : '')} style={{ gap: 16, alignItems: 'center' }}>{v.footer === 'connect' ? <>
+          <div className="fgroup"><p className="p2 qrhelp">QR code not working? Go to <b>tlv.sh</b> on your smartphone or tablet.</p>
+          <FLink onClick={() => go('select')}>Continue on this device instead</FLink></div>
+          <HelpLink>Trouble connecting?</HelpLink></>
+        : v.footer === 'noid' ? <HelpLink>I don’t have a photo ID</HelpLink>
+        : v.footer === 'thisdevice' ? <><FLink onClick={() => go('select')}>Continue on this device instead</FLink><HelpLink>I don’t have a photo ID</HelpLink></>
+        : v.footer === 'otherid' ? <><FLink onClick={() => { set({ fixing: false, zoom: null }); go('select'); }}>Use a different ID</FLink><HelpLink /></>
+        : v.footer === 'start' ? <><TextLink as="button" leadingIcon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="4" y="1.5" width="8" height="13" rx="1.75" /><path d="M7 12h2" strokeLinecap="round" /></svg>} onClick={() => go('onphone')}>Use my phone instead</TextLink><span className="sep" aria-hidden="true" /><HelpLink onClick={() => set({ noIdOpen: true })}>I don’t have a photo ID</HelpLink></>
+        : v.footer === 'phone' ? <TextLink as="button" leadingIcon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="4" y="1.5" width="8" height="13" rx="1.75" /><path d="M7 12h2" strokeLinecap="round" /></svg>} onClick={() => go('onphone')}>Use my phone instead</TextLink>
+        : <HelpLink>{v.help || 'Need help?'}</HelpLink>}</footer>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ prototype index */
+const LIST = [
+  ['Start', [
+    ['connect', 'Connect smartphone or tablet', 'Phone first. Layout from Figma 20332:59567. Continue on this computer is a footer link, for candidates with no other choice.'],
+  ]],
+  ['Happy path', [
+    ['select', 'Choose ID', 'Country is detected and filled in. The second list follows the country (state, province, emirate…). The type decides whether a back is needed.'],
+    ['method', 'Take or upload a photo', 'Only when the exam allows upload. Otherwise choosing the ID type starts the camera straight away.', { upOnly: 1 }],
+    ['camloading', 'Starting camera', '', { side: 'front', auto: true }],
+    ['capture', 'Capture: front', 'Tips appear inside the preview as the candidate adjusts. Automatic capture counts down and takes the photo; with it off, a Take photo button sits under the preview. The back arrow in the header returns to Choose ID.', { side: 'front', auto: true }],
+    ['review', 'Front captured', 'Retake from the image or the button, or continue.', { side: 'front' }],
+    ['capture', 'Capture: back', 'Skipped for a passport.', { side: 'back', auto: true }],
+    ['review', 'Back captured', 'Continue opens the side-by-side review.', { side: 'back' }],
+    ['reviewAll', 'Review both sides', 'Retake either side with the button on its image, or submit. Quality checks run only when the candidate submits.'],
+    ['reviewAll', 'Submitting', 'Submit button shows a spinner.', { submitting: true }],
+    ['submitted', 'ID submitted', 'Ticks on both sides, then Continue to the next onboarding step.'],
+  ]],
+  ['Adjustment tips inside the preview', [
+    ['capture', 'Too far', '', { tip: 'far' }],
+    ['capture', 'Corner cut off', '', { tip: 'cutoff' }],
+    ['capture', 'Glare', '', { tip: 'glare' }],
+    ['capture', 'Blurry', '', { tip: 'blur' }],
+    ['capture', 'Too dark', '', { tip: 'dark' }],
+    ['capture', 'Steady, capturing', 'Guide turns green and counts down to the automatic capture.', { tip: 'hold', count: 2 }],
+    ['capture', 'Switched cameras', 'After the camera button is pressed, the tooltip names the camera now in use.', { camNote: 'Using Logitech C920', camera: 'usb' }],
+  ]],
+  ['Upload (when the exam allows it)', 'upOnly', [
+    ['upload', 'Upload: nothing added', 'Same layout as the review: one card per side, large enough to read. JPG and PNG only. A passport has one card.', { method: 'upload' }],
+    ['upload', 'Uploading the front', '', { method: 'upload', front: 'busy', still: true }],
+    ['upload', 'Front added, back to go', 'Image files show a thumbnail. Replace or remove from the row.', { method: 'upload', front: 'jpg' }],
+    ['upload', 'Both added', 'Hover a photo to remove it. Submit ID is enabled.', { method: 'upload', front: 'jpg', back: 'jpg' }],
+    ['upload', 'Submitting', '', { method: 'upload', front: 'jpg', back: 'jpg', submitting: true }],
+    ['upload', 'Wrong file type', '', { method: 'upload', front: 'err:type', back: 'jpg' }],
+    ['upload', 'File too large', '', { method: 'upload', front: 'err:size', back: 'jpg' }],
+    ['upload', 'Photo too small', '', { method: 'upload', front: 'err:res', back: 'jpg' }],
+    ['upload', 'Upload failed', '', { method: 'upload', front: 'jpg', back: 'err:net' }],
+  ]],
+  ['Proctor reviews the ID', [
+    ['submitted', 'ID submitted, proctor next', 'With a proctor in the loop there is no Continue button: after a moment the screen moves on by itself.', { proctor: 1 }],
+    ['proctorWait', 'Waiting for the proctor', 'Layout and illustration from the attendee “Connecting You to a Proctor” screen (20332:59118).', { proctor: 1 }],
+  ]],
+  ['Problems found after submitting', [
+    ['capfail', 'Both sides: cut off and blurry', 'Checks run when Submit ID is pressed, never during capture. Each failed side gets a red frame and its reason; Retake photos takes both again, then returns to the review.', { front: 'cutoff', back: 'blur' }],
+    ['capfail', 'Both sides: glare', 'Same reason on both, so the lead gives the fix.', { front: 'glare', back: 'glare' }],
+    ['capfail', 'Both sides: wrong side and too dark', '', { front: 'side', back: 'dark' }],
+    ['capfail', 'Both sides: no ID found', '', { front: 'noid', back: 'noid' }],
+    ['capfail', 'One side: blurry back', 'Only the failed side is retaken.', { back: 'blur' }],
+    ['upload', 'Uploaded photo can’t be read', 'Same check for uploads: the photo that failed shows the reason on its card.', { method: 'upload', front: 'err:read', back: 'jpg', checked: 1, upOnly: 1 }],
+  ]],
+  ['Camera and connection errors', [
+    ['camblocked', 'Camera blocked', 'Permission denied in the browser. Attendee error layout: title, illustration, message, one action.'],
+    ['caminuse', 'Camera in use', ''],
+    ['camnone', 'No camera found', ''],
+    ['camlost', 'Camera disconnected', ''],
+    ['netlost', 'Offline', 'Photos kept, auto-retry.'],
+  ]],
+];
+/* "Exam allows upload" off removes the take-or-upload screen and every upload state */
+const listFor = up => LIST.map(([g, ...rest]) => { const items = rest[rest.length - 1]; const gOnly = rest.length > 1;
+  return gOnly && !up ? null : [g, items.filter(it => up || !(it[3] && it[3].upOnly))]; }).filter(Boolean);
+const flatOf = list => list.flatMap(([g, items]) => items.map(([id, label, note, params]) => ({ g, id, label, note, params: params || {} })));
+let VLIST = listFor(true), FLAT = flatOf(VLIST);
+
+function App() {
+  const [ctx, setCtx] = useState({ idType: 'dl', country: 'us', state: 'ny', camera: 'int', side: 'front',
+    attempt: 1, maxAttempts: 3, fixing: false, manual: true, multiCam: false, realCam: false, noIdOpen: false, any: true, allowUpload: false, method: 'camera' });
+  VLIST = listFor(ctx.allowUpload); FLAT = flatOf(VLIST);
+  const [idx, setIdx] = useState(0);
+  const [params, setParams] = useState({});
+  const [screen, setScreen] = useState('connect');
+  const [scale, setScale] = useState(1);
+  const [navOpen, setNavOpenRaw] = useState(() => { try { return localStorage.getItem('proto-nav') !== 'closed'; } catch (e) { return true; } });
+  const setNavOpen = v => { setNavOpenRaw(v); try { localStorage.setItem('proto-nav', v ? 'open' : 'closed'); } catch (e) {} };
+  const navRef = useRef(navOpen); navRef.current = navOpen;
+  useEffect(() => { const k = e => { if (e.key === '\\' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) setNavOpen(!navRef.current); };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
+  const [stream, setStream] = useState(null);
+  const titleRef = useRef(null), wrapRef = useRef(null), noteT = useRef(null);
+  const set = useCallback(p => setCtx(c => ({ ...c, ...p })), []);
+
+  const go = useCallback((id, p = {}) => {
+    setScreen(id); setParams(p);
+    setCtx(c => ({ ...c, ...(p.method ? { method: p.method } : {}), picked: undefined, tip: undefined, count: undefined, camNote: undefined, ...(p.side ? { side: p.side } : {}), noIdOpen: false }));
+    setIdx(FLAT.findIndex(f => f.id === id && JSON.stringify(f.params) === JSON.stringify(p)));
+  }, []);
+  const jump = i => { const f = FLAT[i]; setIdx(i); setScreen(f.id); setParams(f.params);
+    setCtx(c => ({ ...c, side: f.params.side || 'front', tip: f.params.tip, count: f.params.count, attempt: f.params.attempt || 1,
+      method: f.params.method || 'camera', picked: undefined, zoom: null, fixing: false, ...(f.params.proctor ? { proctor: true } : {}), ...(f.params.country !== undefined ? { country: f.params.country, state: undefined } : {}), camera: f.params.camera || 'int', camNote: f.params.camNote, ...(f.params.any ? { any: true } : {}) })); };
+  const swap = useCallback(() => setCtx(c => { const i = CAMERAS.findIndex(x => x.value === c.camera); const n = CAMERAS[(i + 1) % CAMERAS.length];
+    clearTimeout(noteT.current); noteT.current = setTimeout(() => setCtx(d => ({ ...d, camNote: undefined })), 2200);
+    return { ...c, camera: n.value, camNote: `Using ${n.label}` }; }), []);
+
+  useEffect(() => { const el = wrapRef.current; const ro = new ResizeObserver(() => { const r = el.getBoundingClientRect();
+    setScale(Math.min((r.width - 40) / 1024, (r.height - 32) / 768, navRef.current ? 1.3 : 2)); }); ro.observe(el); return () => ro.disconnect(); }, []);
+  useEffect(() => { titleRef.current && titleRef.current.focus({ preventScroll: true }); }, [screen, params]);
+  useEffect(() => {
+    if (!ctx.realCam) { stream && stream.getTracks().forEach(t => t.stop()); setStream(null); return; }
+    navigator.mediaDevices?.getUserMedia({ video: true }).then(setStream).catch(err => go(err.name === 'NotAllowedError' ? 'camblocked' : err.name === 'NotReadableError' ? 'caminuse' : 'camnone'));
+  }, [ctx.realCam]);
+  /* camera start, live tips, then automatic capture (paused on a camera that faces away) */
+  useEffect(() => { if (screen !== 'submitted' || !ctx.proctor) return; const t = setTimeout(() => go('proctorWait'), 2500); return () => clearTimeout(t); }, [screen, ctx.proctor]);
+  useEffect(() => { if (screen !== 'camloading' || !params.auto) return; const t = setTimeout(() => go('capture', { side: ctx.side, auto: true }), 1400); return () => clearTimeout(t); }, [screen, params]);
+  useEffect(() => {
+    if (screen !== 'capture' || !params.auto || ctx.camera === 'rear') return;
+    if (ctx.manual) { const seq = [['far', 1600], ['glare', 1800], ['hold', 0]]; let i = 0, t;
+      const step = () => { if (i >= seq.length) return; const [tip, ms] = seq[i++]; setCtx(c => ({ ...c, tip, count: undefined })); if (ms) t = setTimeout(step, ms); };
+      step(); return () => clearTimeout(t); }
+    const seq = ctx.side === 'front' ? [['far', 1700], ['glare', 1900], ['hold', 900, 3], ['hold', 900, 2], ['hold', 900, 1]] : [['ready', 1400], ['hold', 900, 3], ['hold', 900, 2], ['hold', 900, 1]];
+    let i = 0, t; const step = () => { if (i >= seq.length) return go('review', { side: ctx.side }); const [tip, ms, count] = seq[i++]; setCtx(c => ({ ...c, tip, count })); t = setTimeout(step, ms); };
+    step(); return () => clearTimeout(t);
+  }, [screen, params, ctx.camera, ctx.manual]);
+  useEffect(() => { if (screen !== 'upload' || params.still) return;
+    if (params.submitting) { const t = setTimeout(() => { go('submitted', { method: 'upload' }); }, 2000); return () => clearTimeout(t); }
+    const k = params.front === 'busy' ? 'front' : params.back === 'busy' ? 'back' : null; if (!k) return;
+    const t = setTimeout(() => setParams(p => ({ ...p, [k]: 'jpg' })), 1200); return () => clearTimeout(t); }, [screen, params]);
+  useEffect(() => { if (screen !== 'reviewAll' || !params.submitting) return;
+    const t = setTimeout(() => go('submitted'), 2200); return () => clearTimeout(t); }, [screen, params]);
+
+  const S = useScreens(ctx, set, go, { stream, swap });
+  const v = (S[screen] || S.select)(params);
+  const cur = FLAT[idx];
+
+  return (
+    <div className={'proto' + (navOpen ? '' : ' collapsed')}>
+      <nav className="nav" aria-label="Prototype screens" aria-hidden={!navOpen} inert={navOpen ? undefined : ''}>
+        <div className="navtop" style={{ justifyContent: 'flex-end', marginBottom: 8 }}><Tooltip content="Hide controls (\\)" placement="bottom" align="end"><IconButton variant="tertiary-gray" icon="sidebar" aria-label="Hide prototype controls" aria-expanded={true} onClick={() => setNavOpen(false)} /></Tooltip></div>
+        <div className="settings">
+          <Toggle size="sm" label="Exam allows upload" description="Asks the candidate to take or upload a photo after choosing the ID type." checked={ctx.allowUpload} onCheckedChange={v => set({ allowUpload: v })} />
+          <Toggle size="sm" label="Automatic capture" description="On: the photo is taken once the ID is steady. Off: the candidate presses Take photo." checked={!ctx.manual} onCheckedChange={v => set({ manual: !v })} />
+          <Toggle size="sm" label="Proctor reviews the ID" description="Human in the loop: after a successful submit, the screen moves on to a wait while a proctor reviews the ID." checked={!!ctx.proctor} onCheckedChange={v => set({ proctor: v })} />
+          <Toggle size="sm" label="More than one camera" description="Shows the switch camera button in the preview." checked={ctx.multiCam} onCheckedChange={v => set({ multiCam: v })} />
+        </div>
+        {VLIST.map(([g, items]) => <div key={g}><div className="group l2">{g}</div>
+          {items.map(([id, label]) => { const i = FLAT.findIndex(f => f.g === g && f.label === label);
+            return <button key={i} className="item p2" aria-current={i === idx} onClick={() => jump(i)}><span className="num">{i + 1}</span>{label}</button>; })}</div>)}
+      </nav>
+      <div className="main">
+        <div className="stagewrap" ref={wrapRef}>
+        {!navOpen && <div className="navshow"><Tooltip content="Show controls (\\)" placement="right"><IconButton variant="secondary-gray" icon="sidebar" aria-label="Show prototype controls" aria-expanded={false} onClick={() => setNavOpen(true)} /></Tooltip></div>}
+          <div className="stage" style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
+            <div className="lms" aria-hidden="true" /><div className="scrim" aria-hidden="true" />
+            <div className="dots" aria-hidden="true"><i className="done" /><i className="on" /><i /><i /></div>
+            <ModalCard v={v} set={set} go={go} titleRef={titleRef} />
+            <div className="widget"><div className="row"><div className="ic"><img src="figma/expand.svg" width="16" alt="" /><img src="figma/drag.svg" width="16" alt="" /><img src="figma/wifi.svg" width="12" alt="" /></div>
+              <span className="tag"><Icon name="need-help" size={16} />Need Help?</span></div><div className="tile"><i /></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
