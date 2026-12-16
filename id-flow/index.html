@@ -495,20 +495,20 @@ function useScreens(ctx, set, go, cam) {
 
   S.select = () => ({ footer: 'noid', top: true,
     body: <div className="form">
-      <div className="pair">{/* state list follows the country; disabled until a country is detected or chosen */}
-        <EditableData type="select" label="Select country that issued your ID" placeholder="Select country" value={ctx.country || ''}
+      <div className="pair">{/* country is detected and prefilled; the candidate picks the region; ID types appear once both are set */}
+        <EditableData type="select" label="Issuing Country" placeholder="Select country" value={ctx.country || ''}
           onValueChange={v => set({ country: v, state: undefined })} options={COUNTRIES.map(c => ({ value: c.value, label: c.label }))} />
         <EditableData key={ctx.country || 'none'} type="select" disabled={!ctx.country}
-          label={`Select ${((COUNTRIES.find(c => c.value === ctx.country) || {}).region || 'state').toLowerCase()} that issued your ID`}
+          label="Issuing Region / Subdivision / State"
           placeholder={ctx.country ? `Select ${((COUNTRIES.find(c => c.value === ctx.country) || {}).region || 'state').toLowerCase()}` : 'Select a country first'}
           value={ctx.state || ''} onValueChange={v => set({ state: v })}
           options={(COUNTRIES.find(c => c.value === ctx.country) || { states: [] }).states.map(([value, label]) => ({ value, label }))} />
       </div>
-      <div role="group" aria-labelledby="type-h" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {ctx.country && ctx.state && <div role="group" aria-labelledby="type-h" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <p id="type-h" className="h5" style={{ margin: 0, color: 'var(--text-primary)' }}>Type of ID</p>
         {ID_TYPES.map(t => <button key={t.value} className="optcard" onClick={() => { set({ idType: t.value }); ctx.allowUpload ? go('method') : go('camloading', { side: 'front', auto: true }); }}>
           <MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3" style={{ color: 'var(--text-secondary)' }}>{t.description}</span></span></button>)}
-      </div>
+      </div>}
     </div> });
 
   /* back only before the first photo: once a side is captured, back would undo photos one by one */
@@ -648,7 +648,8 @@ const LIST = [
     ['connect', 'Connect smartphone or tablet', 'Phone first. Layout from Figma 20332:59567. Continue on this computer is a footer link, for candidates with no other choice.'],
   ]],
   ['Happy path', [
-    ['select', 'Choose ID', 'Country is detected and filled in. The second list follows the country (state, province, emirate…). The type decides whether a back is needed.'],
+    ['select', 'Choose ID: issuing region', 'Country is detected and filled in. The candidate picks the region; its list follows the country. ID types stay hidden until then.', { state: '' }],
+    ['select', 'Choose ID: type of ID', 'Once the region is set, the ID types for it appear. The type decides whether a back is needed.', { state: 'ny' }],
     ['method', 'Take or upload a photo', 'Only when the exam allows upload. Otherwise choosing the ID type starts the camera straight away.', { upOnly: 1 }],
     ['camloading', 'Starting camera', '', { side: 'front', auto: true }],
     ['capture', 'Capture: front', 'Tips appear inside the preview as the candidate adjusts. Automatic capture counts down and takes the photo; with it off, a Take photo button sits under the preview. The back arrow in the header returns to Choose ID.', { side: 'front', auto: true }],
@@ -707,7 +708,7 @@ const flatOf = list => list.flatMap(([g, items]) => items.map(([id, label, note,
 let VLIST = listFor(true), FLAT = flatOf(VLIST);
 
 function App() {
-  const [ctx, setCtx] = useState({ idType: 'dl', country: 'us', state: 'ny', camera: 'int', side: 'front',
+  const [ctx, setCtx] = useState({ idType: 'dl', country: 'us', state: undefined, camera: 'int', side: 'front',
     attempt: 1, maxAttempts: 3, fixing: false, manual: true, multiCam: false, realCam: false, noIdOpen: false, any: true, allowUpload: false, method: 'camera', backStyle: 'footer' });
   VLIST = listFor(ctx.allowUpload); FLAT = flatOf(VLIST);
   const [idx, setIdx] = useState(0);
@@ -730,7 +731,7 @@ function App() {
   }, []);
   const jump = i => { const f = FLAT[i]; setIdx(i); setScreen(f.id); setParams(f.params);
     setCtx(c => ({ ...c, side: f.params.side || 'front', tip: f.params.tip, count: f.params.count, attempt: f.params.attempt || 1,
-      method: f.params.method || 'camera', picked: undefined, zoom: null, fixing: false, ...(f.params.proctor ? { proctor: true } : {}), ...(f.params.country !== undefined ? { country: f.params.country, state: undefined } : {}), camera: f.params.camera || 'int', camNote: f.params.camNote, ...(f.params.any ? { any: true } : {}) })); };
+      method: f.params.method || 'camera', picked: undefined, zoom: null, fixing: false, ...(f.params.proctor ? { proctor: true } : {}), ...(f.params.country !== undefined ? { country: f.params.country, state: undefined } : {}), ...(f.params.state !== undefined ? { state: f.params.state || undefined } : {}), camera: f.params.camera || 'int', camNote: f.params.camNote, ...(f.params.any ? { any: true } : {}) })); };
   const swap = useCallback(() => setCtx(c => { const i = CAMERAS.findIndex(x => x.value === c.camera); const n = CAMERAS[(i + 1) % CAMERAS.length];
     clearTimeout(noteT.current); noteT.current = setTimeout(() => setCtx(d => ({ ...d, camNote: undefined })), 2200);
     return { ...c, camera: n.value, camNote: `Using ${n.label}` }; }), []);
