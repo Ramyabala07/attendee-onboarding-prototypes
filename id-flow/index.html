@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ID verification on laptop</title>
-<meta name="claude:search" content="A clickable prototype of the photo ID check for candidates on a laptop webcam, shown as a fixed-size modal over the proctoring onboarding page. A side list jumps to every state: choosing an ID, automatic capture with adjustment tips inside the camera preview, switching cameras, review, submit, capture and verification errors, and camera or connection problems. Built with the Tessera design system.">
+<meta name="claude:search" content="A clickable prototype of the photo ID check for candidates on a laptop webcam, shown as a fixed-size modal over the proctoring onboarding page. A side list jumps to every state: choosing an ID, manual capture, switching cameras, review, submit, capture and verification errors, and camera or connection problems. Built with the Tessera design system.">
 <link rel="stylesheet" href="tessera/tokens.css">
 <link rel="stylesheet" href="tessera/bundle.css">
 <style>
@@ -479,7 +479,8 @@ const HelpLink = ({ children = 'Need help?', onClick }) => <FLink help onClick={
 
 /* ------------------------------------------------------------------ screens */
 function useScreens(ctx, set, go, cam) {
-  const types = idTypesFor(ctx.country);
+  const types = idTypesFor(ctx.country).sort((a, b) => !!a.needsRegion - !!b.needsRegion); /* national IDs first */
+  const selId = ctx.idSel || (types[0] && types[0].value); /* national ID selected by default */
   const type = types.find(t => t.value === ctx.idType) || ID_TYPES.find(t => t.value === ctx.idType) || ID_TYPES[0];
   const side = ctx.side, Side = side === 'front' ? 'Front' : 'Back';
   IDN = type.noun;
@@ -513,6 +514,11 @@ function useScreens(ctx, set, go, cam) {
   S.onphone = () => ({ footer: 'thisdevice', art: <IntroArt />,
     lead: 'Follow the steps on your smartphone or tablet to finish your photo ID check.' });
 
+  /* first screen: what the check is and why, then Proceed to Choose ID */
+  S.intro = () => ({ footer: 'help', title: 'Photo ID', art: <IntroArt />,
+    lead: 'We’ll take a photo of your government-issued ID to confirm it’s you before the exam. Keep it handy.',
+    actions: [{ label: 'Proceed', onClick: () => go('select') }] });
+
   S.select = () => ({ footer: 'noid', top: true,
     body: <div className="form">
       {/* order: country (detected, prefilled) → ID type for that country → region, only if that ID is issued by one → Capture */}
@@ -522,7 +528,7 @@ function useScreens(ctx, set, go, cam) {
         <p id="type-h" className="h5" style={{ margin: 0, color: 'var(--text-primary)' }}>Type of ID</p>
         {/* picking a type selects it (test-taker 4107:30307); Capture on the selected card starts the camera */}
         {types.map(t => {
-          if (ctx.idSel !== t.value) return <button key={t.value} className="optcard" onClick={() => set({ idSel: t.value, idType: t.value })}>
+          if (selId !== t.value) return <button key={t.value} className="optcard" onClick={() => set({ idSel: t.value, idType: t.value })}>
             <MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3" style={{ color: 'var(--text-secondary)' }}>{t.description}</span></span></button>;
           const c = COUNTRIES.find(x => x.value === ctx.country) || { states: [], region: 'State' };
           const ready = !t.needsRegion || !!ctx.state;
@@ -541,9 +547,9 @@ function useScreens(ctx, set, go, cam) {
   const preBack = { to: () => ctx.allowUpload ? (set({ fixing: false }), go('method')) : toSelect(), tip: ctx.allowUpload ? 'Back to how to submit' : 'Back to ID selection' };
   S.capture = (p = {}) => ({ footer: 'help', back: side === 'front' && !ctx.fixing ? preBack : null, leadClass: 'lead2', reserveCta: true,
     lead: (side === 'front' ? `Hold the ${sw} of your ${N} inside the frame.` : `Turn your ${N} over and hold the back inside the frame.`)
-      + (ctx.manual ? ' Take the photo when it’s steady.' : ' We’ll take the photo when it’s steady.'),
-    visual: <IdFrame mode="guide" side={side} sideLabel={sideLabel} tip={ctx.tip || p.tip || 'ready'} count={ctx.count}
-      stream={cam.stream} camera={ctx.camera} onSwap={swap} note={ctx.camNote} onShutter={ctx.manual ? () => go('review', { side }) : null} /> });
+      + ' Take the photo when it’s steady.',
+    visual: <IdFrame mode="guide" side={side} sideLabel={sideLabel} 
+      stream={cam.stream} camera={ctx.camera} onSwap={swap} note={ctx.camNote} onShutter={() => go('review', { side })} /> });
 
   S.upload = (p = {}) => {
     const files = { front: p.front, back: p.back };
@@ -671,15 +677,16 @@ function ModalCard({ v: v0, set, go, titleRef, backStyle = 'footer' }) {
 /* ------------------------------------------------------------------ prototype index */
 const LIST = [
   ['Start', [
+    ['intro', 'Photo ID instructions', 'First screen: the ID illustration, a one-line reason for the check, and Proceed to Choose ID.'],
     ['connect', 'Connect smartphone or tablet', 'Phone first. Layout from Figma 20332:59567. Continue on this computer is a footer link, for candidates with no other choice.'],
   ]],
   ['Happy path', [
-    ['select', 'Choose ID', 'Country is detected and filled in, and the ID types accepted for it are listed. The type decides whether a back is needed.', { state: '' }],
+    ['select', 'Choose ID', 'Country is detected and filled in. National IDs are listed first, with the first one selected, so Capture is ready straight away.', { state: '' }],
     ['select', 'Choose ID: needs a state', 'A driver’s license is issued by a state, so the selected card asks which one. Capture stays off until it’s set.', { state: '', idSel: 'dl' }],
     ['select', 'Choose ID: ready to capture', 'State set; Capture opens the camera (Continue when upload is allowed). A passport needs no state, so Capture is ready straight away.', { state: 'ny', idSel: 'dl' }],
     ['method', 'Take or upload a photo', 'Only when the exam allows upload. Otherwise choosing the ID type starts the camera straight away.', { upOnly: 1 }],
     ['camloading', 'Starting camera', '', { side: 'front', auto: true }],
-    ['capture', 'Capture: front', 'Tips appear inside the preview as the candidate adjusts. Automatic capture counts down and takes the photo; with it off, a Take photo button sits under the preview. The back arrow in the header returns to Choose ID.', { side: 'front', auto: true }],
+    ['capture', 'Capture: front', 'Manual capture only: the candidate presses Take photo under the preview. No adjustment tips inside the preview; quality checks run after submit.', { side: 'front', auto: true }],
     ['review', 'Front captured', 'Retake from the image or the button, or continue.', { side: 'front' }],
     ['capture', 'Capture: back', 'Skipped for a passport.', { side: 'back', auto: true }],
     ['review', 'Back captured', 'Continue opens the side-by-side review.', { side: 'back' }],
@@ -687,13 +694,7 @@ const LIST = [
     ['reviewAll', 'Submitting', 'Submit button shows a spinner.', { submitting: true }],
     ['submitted', 'ID submitted', 'Ticks on both sides, then Continue to the next onboarding step.'],
   ]],
-  ['Adjustment tips inside the preview', [
-    ['capture', 'Too far', '', { tip: 'far' }],
-    ['capture', 'Corner cut off', '', { tip: 'cutoff' }],
-    ['capture', 'Glare', '', { tip: 'glare' }],
-    ['capture', 'Blurry', '', { tip: 'blur' }],
-    ['capture', 'Too dark', '', { tip: 'dark' }],
-    ['capture', 'Steady, capturing', 'Guide turns green and counts down to the automatic capture.', { tip: 'hold', count: 2 }],
+  ['Camera', [
     ['capture', 'Switched cameras', 'After the camera button is pressed, the tooltip names the camera now in use.', { camNote: 'Using Logitech C920', camera: 'usb' }],
   ]],
   ['Upload (when the exam allows it)', 'upOnly', [
@@ -738,11 +739,11 @@ function App() {
   const [dark, setDark] = useState(false);
   useEffect(() => { document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light'); }, [dark]);
   const [ctx, setCtx] = useState({ idType: 'dl', country: 'us', state: undefined, camera: 'int', side: 'front',
-    attempt: 1, maxAttempts: 3, fixing: false, manual: true, multiCam: false, realCam: false, noIdOpen: false, any: true, allowUpload: false, method: 'camera', backStyle: 'below' });
+    attempt: 1, maxAttempts: 3, fixing: false, multiCam: false, realCam: false, noIdOpen: false, any: true, allowUpload: false, method: 'camera', backStyle: 'below' });
   VLIST = listFor(ctx.allowUpload); FLAT = flatOf(VLIST);
   const [idx, setIdx] = useState(0);
   const [params, setParams] = useState({});
-  const [screen, setScreen] = useState('connect');
+  const [screen, setScreen] = useState('intro');
   const [scale, setScale] = useState(1);
   const [navOpen, setNavOpenRaw] = useState(() => { try { return localStorage.getItem('proto-nav') !== 'closed'; } catch (e) { return true; } });
   const setNavOpen = v => { setNavOpenRaw(v); try { localStorage.setItem('proto-nav', v ? 'open' : 'closed'); } catch (e) {} };
@@ -772,20 +773,11 @@ function App() {
     if (!ctx.realCam) { stream && stream.getTracks().forEach(t => t.stop()); setStream(null); return; }
     navigator.mediaDevices?.getUserMedia({ video: true }).then(setStream).catch(err => go(err.name === 'NotAllowedError' ? 'camblocked' : err.name === 'NotReadableError' ? 'caminuse' : 'camnone'));
   }, [ctx.realCam]);
-  /* camera start, live tips, then automatic capture (paused on a camera that faces away) */
+  /* camera start; capture is manual only */
   useEffect(() => { if (screen !== 'proctorWait') return; const t = setTimeout(() => go('proctorDone'), 6000); return () => clearTimeout(t); }, [screen]);
   /* human in the loop: Submit ID spins, then goes straight to the proctor review (no "submitted" screen) */
   useEffect(() => { if (screen !== 'submitted' || !ctx.proctor) return; go('proctorWait'); }, [screen, ctx.proctor]);
   useEffect(() => { if (screen !== 'camloading' || !params.auto) return; const t = setTimeout(() => go('capture', { side: ctx.side, auto: true }), 1400); return () => clearTimeout(t); }, [screen, params]);
-  useEffect(() => {
-    if (screen !== 'capture' || !params.auto || ctx.camera === 'rear') return;
-    if (ctx.manual) { const seq = [['far', 1600], ['glare', 1800], ['hold', 0]]; let i = 0, t;
-      const step = () => { if (i >= seq.length) return; const [tip, ms] = seq[i++]; setCtx(c => ({ ...c, tip, count: undefined })); if (ms) t = setTimeout(step, ms); };
-      step(); return () => clearTimeout(t); }
-    const seq = ctx.side === 'front' ? [['far', 1700], ['glare', 1900], ['hold', 900, 3], ['hold', 900, 2], ['hold', 900, 1]] : [['ready', 1400], ['hold', 900, 3], ['hold', 900, 2], ['hold', 900, 1]];
-    let i = 0, t; const step = () => { if (i >= seq.length) return go('review', { side: ctx.side }); const [tip, ms, count] = seq[i++]; setCtx(c => ({ ...c, tip, count })); t = setTimeout(step, ms); };
-    step(); return () => clearTimeout(t);
-  }, [screen, params, ctx.camera, ctx.manual]);
   useEffect(() => { if (screen !== 'upload' || params.still) return;
     if (params.submitting) { const t = setTimeout(() => { ctx.proctor ? go('proctorWait') : go('submitted', { method: 'upload' }); }, 2000); return () => clearTimeout(t); }
     const k = params.front === 'busy' ? 'front' : params.back === 'busy' ? 'back' : null; if (!k) return;
@@ -806,7 +798,6 @@ function App() {
           <Dropdown variant="underline" label="Go back to ID selection" helperText="Shown only before the first photo is taken." value={ctx.backStyle}
             onValueChange={v => set({ backStyle: v })} options={[{ value: 'footer', label: 'Text link in footer: Try with another ID' }, { value: 'header', label: 'Back arrow in header' }, { value: 'below', label: 'Go back button below the preview' }]} />
           <Toggle size="sm" label="Exam allows upload" description="Asks the candidate to take or upload a photo after choosing the ID type." checked={ctx.allowUpload} onCheckedChange={v => set({ allowUpload: v })} />
-          <Toggle size="sm" label="Automatic capture" description="On: the photo is taken once the ID is steady. Off: the candidate presses Take photo." checked={!ctx.manual} onCheckedChange={v => set({ manual: !v })} />
           <Toggle size="sm" label="Proctor reviews the ID" description="Human in the loop: Submit ID shows a spinner, then goes straight to the proctor review." checked={!!ctx.proctor} onCheckedChange={v => set({ proctor: v })} />
           <Toggle size="sm" label="More than one camera" description="Shows the switch camera button in the preview." checked={ctx.multiCam} onCheckedChange={v => set({ multiCam: v })} />
         </div>
