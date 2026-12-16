@@ -76,7 +76,7 @@
   .rart .scanline { position: absolute; left: 1.03%; right: 4.68%; top: 11.8%; bottom: 86.27%; background: var(--yellow-text); }
   @keyframes idscan { from { transform: translateY(0); } to { transform: translateY(64px); } }
   @media (prefers-reduced-motion: reduce) { .rart .scanner { animation: none; } }
-  .rart .okbadge { position: absolute; right: 30px; top: 4px; width: 44px; height: 44px; border-radius: 50%; background: var(--success-strong); color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px var(--bg-surface); }
+  .rart .okbadge { position: absolute; left: 98px; top: 79px; transform: translate(-50%, -50%); /* middle of the ID illustration */ width: 44px; height: 44px; border-radius: 50%; background: var(--success-strong); color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px var(--bg-surface); }
   .zoomview { width: 100%; display: flex; flex-direction: column; gap: 8px; align-items: center; }
   .zoomview .frame { width: 480px; max-width: 100%; }
   .camart { position: relative; width: 168px; height: 140px; flex: none; }
@@ -189,6 +189,9 @@
   .optcard { width: 100%; display: flex; gap: 12px; align-items: center; padding: 8px 8px 8px 16px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); cursor: pointer; font: inherit; text-align: left; color: var(--text-primary); }
   .optcard:hover { background: var(--bg-muted); border-color: var(--border-strong); }
   .optcard:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .optcard.sel { cursor: default; padding: 8px 8px 8px 16px; min-height: 54px; background: var(--bg-accent); border-color: var(--border-accent); color: var(--interactive-link); }
+  .optcard.sel:hover { background: var(--bg-accent); border-color: var(--border-accent); }
+  .optcard.sel .p3 { color: var(--interactive-link); }
   .optcard > span.txt { display: flex; flex-direction: column; gap: 4px; flex: 1; }
   .optcard .chev { color: var(--text-subtle); display: flex; }
   /* Figma icons as masks, so they take the text colour in light and dark */
@@ -506,7 +509,12 @@ function useScreens(ctx, set, go, cam) {
       </div>
       {ctx.country && ctx.state && <div role="group" aria-labelledby="type-h" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <p id="type-h" className="h5" style={{ margin: 0, color: 'var(--text-primary)' }}>Type of ID</p>
-        {ID_TYPES.map(t => <button key={t.value} className="optcard" onClick={() => { set({ idType: t.value }); ctx.allowUpload ? go('method') : go('camloading', { side: 'front', auto: true }); }}>
+        {/* picking a type selects it (test-taker 4107:30307); the Capture button on the selected card starts the camera */}
+        {ID_TYPES.map(t => ctx.idSel === t.value
+          ? <div key={t.value} className="optcard sel" aria-current="true">
+              <MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3">{t.description}</span></span>
+              <Button variant="primary" onClick={() => { set({ idType: t.value }); ctx.allowUpload ? go('method') : go('camloading', { side: 'front', auto: true }); }}>{ctx.allowUpload ? 'Continue' : 'Capture'}</Button></div>
+          : <button key={t.value} className="optcard" onClick={() => set({ idSel: t.value, idType: t.value })}>
           <MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3" style={{ color: 'var(--text-secondary)' }}>{t.description}</span></span></button>)}
       </div>}
     </div> });
@@ -561,7 +569,7 @@ function useScreens(ctx, set, go, cam) {
       </div>
     </div>;
   S.proctorWait = () => ({ footer: 'help', title: 'Verifying your photo ID...', body: reviewBody(false) });
-  S.proctorDone = () => ({ footer: 'help', title: 'Your checks are verified', body: reviewBody(true) });
+  S.proctorDone = () => ({ footer: 'help', title: 'Photo ID Check verified', body: reviewBody(true) });
 
   S.capfail = (p) => {
     const bad = (type.back ? ['front', 'back'] : ['front']).filter(k => p[k]); const both = bad.length > 1;
@@ -650,6 +658,7 @@ const LIST = [
   ['Happy path', [
     ['select', 'Choose ID: issuing region', 'Country is detected and filled in. The candidate picks the region; its list follows the country. ID types stay hidden until then.', { state: '' }],
     ['select', 'Choose ID: type of ID', 'Once the region is set, the ID types for it appear. The type decides whether a back is needed.', { state: 'ny' }],
+    ['select', 'Choose ID: ID selected', 'Picking a type selects it; Capture on the selected card opens the camera (Continue when upload is allowed).', { state: 'ny', idSel: 'dl' }],
     ['method', 'Take or upload a photo', 'Only when the exam allows upload. Otherwise choosing the ID type starts the camera straight away.', { upOnly: 1 }],
     ['camloading', 'Starting camera', '', { side: 'front', auto: true }],
     ['capture', 'Capture: front', 'Tips appear inside the preview as the candidate adjusts. Automatic capture counts down and takes the photo; with it off, a Take photo button sits under the preview. The back arrow in the header returns to Choose ID.', { side: 'front', auto: true }],
@@ -683,7 +692,7 @@ const LIST = [
   ['Proctor reviews the ID', [
     ['reviewAll', 'Submitting to the proctor', 'Submit ID spins, then goes straight to the proctor review. No “ID submitted” screen.', { proctor: 1, submitting: true }],
     ['proctorWait', 'Waiting for the proctor', 'Attendee “In Review” screen (20332:63099), with the photo ID check only. The scan line sweeps the ID; after a few seconds the proctor approves it.', { proctor: 1 }],
-    ['proctorDone', 'ID verified', 'The chip turns to Passed and a check replaces the scan line. The candidate carries on from the connected device.', { proctor: 1 }],
+    ['proctorDone', 'Photo ID Check verified', 'The chip turns to Passed and a check replaces the scan line in the middle of the ID. The candidate carries on from the connected device.', { proctor: 1 }],
   ]],
   ['Problems found after submitting', [
     ['capfail', 'Both sides: cut off and blurry', 'Checks run when Submit ID is pressed, never during capture. Each failed side gets a red frame and its reason; Retake takes both again, then returns to the review.', { front: 'cutoff', back: 'blur' }],
@@ -731,7 +740,7 @@ function App() {
   }, []);
   const jump = i => { const f = FLAT[i]; setIdx(i); setScreen(f.id); setParams(f.params);
     setCtx(c => ({ ...c, side: f.params.side || 'front', tip: f.params.tip, count: f.params.count, attempt: f.params.attempt || 1,
-      method: f.params.method || 'camera', picked: undefined, zoom: null, fixing: false, ...(f.params.proctor ? { proctor: true } : {}), ...(f.params.country !== undefined ? { country: f.params.country, state: undefined } : {}), ...(f.params.state !== undefined ? { state: f.params.state || undefined } : {}), camera: f.params.camera || 'int', camNote: f.params.camNote, ...(f.params.any ? { any: true } : {}) })); };
+      method: f.params.method || 'camera', picked: undefined, zoom: null, fixing: false, ...(f.params.proctor ? { proctor: true } : {}), ...(f.params.country !== undefined ? { country: f.params.country, state: undefined } : {}), ...(f.params.state !== undefined ? { state: f.params.state || undefined } : {}), idSel: f.params.idSel || undefined, camera: f.params.camera || 'int', camNote: f.params.camNote, ...(f.params.any ? { any: true } : {}) })); };
   const swap = useCallback(() => setCtx(c => { const i = CAMERAS.findIndex(x => x.value === c.camera); const n = CAMERAS[(i + 1) % CAMERAS.length];
     clearTimeout(noteT.current); noteT.current = setTimeout(() => setCtx(d => ({ ...d, camNote: undefined })), 2200);
     return { ...c, camera: n.value, camNote: `Using ${n.label}` }; }), []);
