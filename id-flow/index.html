@@ -571,7 +571,7 @@ function useScreens(ctx, set, go, cam) {
     const tip = both && p.front !== p.back ? 'Each photo shows the reason.' : idt(one.desc).split('. ').slice(-1)[0];
     return { textSlot: 64, anchor: true, footer: 'help', leadClass: 'lead2', lead: `Retake ${what}. ${tip}`,
       visual: <IdThumbs type={type} states={states} onRetake={null} />,
-      actions: [{ label: both ? 'Retake photos' : 'Retake photo', onClick: () => again(bad[0], bad) }] }; };
+      actions: [{ label: 'Retake', onClick: () => again(bad[0], bad) }] }; };
 
   const camErr = (title, desc, btn = 'Retry camera', icon, help = 'How to allow camera access?') => () => ({ footer: 'help', help, title, art: <CamArt icon={icon} />, lead: desc,
     actions: [{ label: btn, leadingIcon: <Icon name="refresh" />, onClick: () => go('camloading', { side, auto: true }) }] });
@@ -685,7 +685,7 @@ const LIST = [
     ['proctorDone', 'ID verified', 'The chip turns to Passed and a check replaces the scan line. The candidate carries on from the connected device.', { proctor: 1 }],
   ]],
   ['Problems found after submitting', [
-    ['capfail', 'Both sides: cut off and blurry', 'Checks run when Submit ID is pressed, never during capture. Each failed side gets a red frame and its reason; Retake photos takes both again, then returns to the review.', { front: 'cutoff', back: 'blur' }],
+    ['capfail', 'Both sides: cut off and blurry', 'Checks run when Submit ID is pressed, never during capture. Each failed side gets a red frame and its reason; Retake takes both again, then returns to the review.', { front: 'cutoff', back: 'blur' }],
     ['capfail', 'Both sides: glare', 'Same reason on both, so the lead gives the fix.', { front: 'glare', back: 'glare' }],
     ['capfail', 'Both sides: wrong side and too dark', '', { front: 'side', back: 'dark' }],
     ['capfail', 'Both sides: no ID found', '', { front: 'noid', back: 'noid' }],
