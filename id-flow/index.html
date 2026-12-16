@@ -51,7 +51,6 @@
   .inner.top { margin-top: 0; }
   /* review → submitting → submitted (and upload, problems): fixed top so the photos never move */
   .inner.tight { gap: 12px; }
-  .backrow { align-self: stretch; display: flex; justify-content: flex-start; flex: none; }
   .inner.anchor { margin-top: 8px; margin-bottom: auto; }
   /* Primary | Footer (attendee 20786:59603): divider, 12px top and bottom, 24px sides; stacked links 12px apart (Multiple Help Links), text to link 8px (Text + Help Link) */
   .card-f.stack { flex-direction: column; gap: 12px !important; }
@@ -596,15 +595,19 @@ function Actions({ actions = [], meta, reserve, stack }) {
     <div className={'row-actions' + (stack ? ' stack' : '')}>{actions.map(a => <Button key={a.label} variant={a.variant || 'primary'} onClick={a.onClick} disabled={a.disabled} loading={a.loading} leadingIcon={a.leadingIcon}>{a.label}</Button>)}</div>
   </div>);
 }
-function ModalCard({ v, set, go, titleRef }) {
+function ModalCard({ v: v0, set, go, titleRef, backStyle = 'footer' }) {
+  /* way back to ID selection, three variants (prototype control); only on screens before the first photo */
+  const v = { ...v0 };
+  if (v.back && backStyle === 'below') v.actions = [{ label: 'Go back', variant: 'secondary-gray', 'aria-label': v.back.tip, onClick: v.back.to }, ...(v.actions || [])];
+  if (v.back && backStyle === 'footer' && v.footer === 'help') v.footer = 'otherid';
+  const headBack = v.back && backStyle === 'header';
   return (
     <section className="card" aria-labelledby="card-title">
       <header className={'card-h' + (v.subtitle ? ' withbody' : '')}>
+        {headBack && <Tooltip content={v.back.tip} placement="bottom" align="start"><IconButton variant="tertiary-gray" icon="arrow-left-regular" aria-label={v.back.tip} onClick={v.back.to} /></Tooltip>}
         <div className="ttlwrap"><h2 id="card-title" tabIndex={-1} ref={titleRef}>{v.title || 'Photo ID Check'}</h2>{v.subtitle && <p className="p2 hsub">{v.subtitle}</p>}</div>
         <Tooltip content="Switch Language" placement="bottom" align="end"><IconButton variant="tertiary-gray" aria-label="Switch language" icon={<img src="figma/language.svg" width="20" alt="" />} /></Tooltip></header>
-      <div className={'card-b' + (v.back ? ' hasback' : '')}>
-        {/* attendee "Go back" (20332:60377): secondary gray button, top left under the header, only before the first photo */}
-        {v.back && <div className="backrow"><Button variant="secondary-gray" aria-label={v.back.tip} onClick={v.back.to}>Go back</Button></div>}
+      <div className="card-b">
         <div className={'inner' + (v.top ? ' top' : '') + (v.anchor ? ' anchor' : '') + (v.tight ? ' tight' : '')}>{v.body || (v.art ? <>
           {/* attendee error / status pattern: title, illustration, message, action */}
           {v.heading && <p className="h4" style={{ margin: 0, color: 'var(--text-primary)', maxWidth: 420 }}>{v.heading}</p>}
@@ -621,7 +624,7 @@ function ModalCard({ v, set, go, titleRef }) {
           {v.lead && <p className={'p1 ' + (v.leadClass || '')} style={{ margin: v.heading ? '-8px 0 0' : 0, color: 'var(--text-secondary)', maxWidth: 480 }}>{v.lead}</p>}</>}
           {v.visual}
           {v.body2}
-          <Actions actions={v.actions} meta={v.meta} reserve={v.reserveCta && !v.back} stack={v.stack} />
+          <Actions actions={v.actions} meta={v.meta} reserve={v.reserveCta} stack={v.stack} />
           {v.link}
         </>)}</div>
       </div>
@@ -630,6 +633,7 @@ function ModalCard({ v, set, go, titleRef }) {
           <FLink onClick={() => go('select')}>Don’t have your phone? Continue here</FLink></div>
           <HelpLink>Trouble connecting?</HelpLink></>
         : v.footer === 'noid' ? <HelpLink>I don’t have a photo ID</HelpLink>
+        : v.footer === 'otherid' ? <><FLink onClick={() => { set({ fixing: false }); go('select'); }}>Try with another ID</FLink><HelpLink /></>
         : v.footer === 'thisdevice' ? <><FLink onClick={() => go('select')}>Don’t have your phone? Continue here</FLink><HelpLink>I don’t have a photo ID</HelpLink></>
         : v.footer === 'start' ? <><TextLink as="button" leadingIcon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="4" y="1.5" width="8" height="13" rx="1.75" /><path d="M7 12h2" strokeLinecap="round" /></svg>} onClick={() => go('onphone')}>Use my phone instead</TextLink><span className="sep" aria-hidden="true" /><HelpLink onClick={() => set({ noIdOpen: true })}>I don’t have a photo ID</HelpLink></>
         : v.footer === 'phone' ? <TextLink as="button" leadingIcon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="4" y="1.5" width="8" height="13" rx="1.75" /><path d="M7 12h2" strokeLinecap="round" /></svg>} onClick={() => go('onphone')}>Use my phone instead</TextLink>
@@ -704,7 +708,7 @@ let VLIST = listFor(true), FLAT = flatOf(VLIST);
 
 function App() {
   const [ctx, setCtx] = useState({ idType: 'dl', country: 'us', state: 'ny', camera: 'int', side: 'front',
-    attempt: 1, maxAttempts: 3, fixing: false, manual: true, multiCam: false, realCam: false, noIdOpen: false, any: true, allowUpload: false, method: 'camera' });
+    attempt: 1, maxAttempts: 3, fixing: false, manual: true, multiCam: false, realCam: false, noIdOpen: false, any: true, allowUpload: false, method: 'camera', backStyle: 'footer' });
   VLIST = listFor(ctx.allowUpload); FLAT = flatOf(VLIST);
   const [idx, setIdx] = useState(0);
   const [params, setParams] = useState({});
@@ -767,6 +771,8 @@ function App() {
       <nav className="nav" aria-label="Prototype screens" aria-hidden={!navOpen} inert={navOpen ? undefined : ''}>
         <div className="navtop" style={{ justifyContent: 'flex-end', marginBottom: 8 }}><Tooltip content="Hide controls (\\)" placement="bottom" align="end"><IconButton variant="tertiary-gray" icon="sidebar" aria-label="Hide prototype controls" aria-expanded={true} onClick={() => setNavOpen(false)} /></Tooltip></div>
         <div className="settings">
+          <Dropdown variant="underline" label="Go back to ID selection" helperText="Shown only before the first photo is taken." value={ctx.backStyle}
+            onValueChange={v => set({ backStyle: v })} options={[{ value: 'footer', label: 'Text link in footer: Try with another ID' }, { value: 'header', label: 'Back arrow in header' }, { value: 'below', label: 'Go back button below the preview' }]} />
           <Toggle size="sm" label="Exam allows upload" description="Asks the candidate to take or upload a photo after choosing the ID type." checked={ctx.allowUpload} onCheckedChange={v => set({ allowUpload: v })} />
           <Toggle size="sm" label="Automatic capture" description="On: the photo is taken once the ID is steady. Off: the candidate presses Take photo." checked={!ctx.manual} onCheckedChange={v => set({ manual: !v })} />
           <Toggle size="sm" label="Proctor reviews the ID" description="Human in the loop: after a successful submit, the screen moves on to a wait while a proctor reviews the ID." checked={!!ctx.proctor} onCheckedChange={v => set({ proctor: v })} />
@@ -782,7 +788,7 @@ function App() {
           <div className="stage" style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
             <div className="lms" aria-hidden="true" /><div className="scrim" aria-hidden="true" />
             <div className="dots" aria-hidden="true"><i className="done" /><i className="on" /><i /><i /></div>
-            <ModalCard v={v} set={set} go={go} titleRef={titleRef} />
+            <ModalCard v={v} set={set} go={go} titleRef={titleRef} backStyle={ctx.backStyle} />
             <div className="widget"><div className="row"><div className="ic"><img src="figma/expand.svg" width="16" alt="" /><img src="figma/drag.svg" width="16" alt="" /><img src="figma/wifi.svg" width="12" alt="" /></div>
               <span className="tag"><Icon name="need-help" size={16} />Need Help?</span></div><div className="tile"><i /></div></div>
           </div>
