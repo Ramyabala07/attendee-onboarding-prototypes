@@ -681,7 +681,7 @@ const LIST = [
     ['upload', 'Upload failed', '', { method: 'upload', front: 'jpg', back: 'err:net' }],
   ]],
   ['Proctor reviews the ID', [
-    ['submitted', 'ID submitted, proctor next', 'With a proctor in the loop there is no Continue button: after a moment the screen moves on by itself.', { proctor: 1 }],
+    ['reviewAll', 'Submitting to the proctor', 'Submit ID spins, then goes straight to the proctor review. No “ID submitted” screen.', { proctor: 1, submitting: true }],
     ['proctorWait', 'Waiting for the proctor', 'Attendee “In Review” screen (20332:63099), with the photo ID check only. The scan line sweeps the ID; after a few seconds the proctor approves it.', { proctor: 1 }],
     ['proctorDone', 'ID verified', 'The chip turns to Passed and a check replaces the scan line. The candidate carries on from the connected device.', { proctor: 1 }],
   ]],
@@ -745,7 +745,8 @@ function App() {
   }, [ctx.realCam]);
   /* camera start, live tips, then automatic capture (paused on a camera that faces away) */
   useEffect(() => { if (screen !== 'proctorWait') return; const t = setTimeout(() => go('proctorDone'), 6000); return () => clearTimeout(t); }, [screen]);
-  useEffect(() => { if (screen !== 'submitted' || !ctx.proctor) return; const t = setTimeout(() => go('proctorWait'), 2500); return () => clearTimeout(t); }, [screen, ctx.proctor]);
+  /* human in the loop: Submit ID spins, then goes straight to the proctor review (no "submitted" screen) */
+  useEffect(() => { if (screen !== 'submitted' || !ctx.proctor) return; go('proctorWait'); }, [screen, ctx.proctor]);
   useEffect(() => { if (screen !== 'camloading' || !params.auto) return; const t = setTimeout(() => go('capture', { side: ctx.side, auto: true }), 1400); return () => clearTimeout(t); }, [screen, params]);
   useEffect(() => {
     if (screen !== 'capture' || !params.auto || ctx.camera === 'rear') return;
@@ -757,11 +758,11 @@ function App() {
     step(); return () => clearTimeout(t);
   }, [screen, params, ctx.camera, ctx.manual]);
   useEffect(() => { if (screen !== 'upload' || params.still) return;
-    if (params.submitting) { const t = setTimeout(() => { go('submitted', { method: 'upload' }); }, 2000); return () => clearTimeout(t); }
+    if (params.submitting) { const t = setTimeout(() => { ctx.proctor ? go('proctorWait') : go('submitted', { method: 'upload' }); }, 2000); return () => clearTimeout(t); }
     const k = params.front === 'busy' ? 'front' : params.back === 'busy' ? 'back' : null; if (!k) return;
     const t = setTimeout(() => setParams(p => ({ ...p, [k]: 'jpg' })), 1200); return () => clearTimeout(t); }, [screen, params]);
   useEffect(() => { if (screen !== 'reviewAll' || !params.submitting) return;
-    const t = setTimeout(() => go('submitted'), 2200); return () => clearTimeout(t); }, [screen, params]);
+    const t = setTimeout(() => go(ctx.proctor ? 'proctorWait' : 'submitted'), 2200); return () => clearTimeout(t); }, [screen, params, ctx.proctor]);
 
   const S = useScreens(ctx, set, go, { stream, swap });
   const v = (S[screen] || S.select)(params);
@@ -776,7 +777,7 @@ function App() {
             onValueChange={v => set({ backStyle: v })} options={[{ value: 'footer', label: 'Text link in footer: Try with another ID' }, { value: 'header', label: 'Back arrow in header' }, { value: 'below', label: 'Go back button below the preview' }]} />
           <Toggle size="sm" label="Exam allows upload" description="Asks the candidate to take or upload a photo after choosing the ID type." checked={ctx.allowUpload} onCheckedChange={v => set({ allowUpload: v })} />
           <Toggle size="sm" label="Automatic capture" description="On: the photo is taken once the ID is steady. Off: the candidate presses Take photo." checked={!ctx.manual} onCheckedChange={v => set({ manual: !v })} />
-          <Toggle size="sm" label="Proctor reviews the ID" description="Human in the loop: after a successful submit, the screen moves on to a wait while a proctor reviews the ID." checked={!!ctx.proctor} onCheckedChange={v => set({ proctor: v })} />
+          <Toggle size="sm" label="Proctor reviews the ID" description="Human in the loop: Submit ID shows a spinner, then goes straight to the proctor review." checked={!!ctx.proctor} onCheckedChange={v => set({ proctor: v })} />
           <Toggle size="sm" label="More than one camera" description="Shows the switch camera button in the preview." checked={ctx.multiCam} onCheckedChange={v => set({ multiCam: v })} />
         </div>
         {VLIST.map(([g, items]) => <div key={g}><div className="group l2">{g}</div>
