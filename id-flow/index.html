@@ -189,18 +189,16 @@
   .optcard { width: 100%; display: flex; gap: 12px; align-items: center; padding: 8px 8px 8px 16px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); cursor: pointer; font: inherit; text-align: left; color: var(--text-primary); }
   .optcard:hover { background: var(--bg-muted); border-color: var(--border-strong); }
   .optcard:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-  .optcard.sel { cursor: default; padding: 8px 8px 8px 16px; min-height: 54px; background: var(--bg-accent); border-color: var(--border-accent); color: var(--interactive-link); }
-  .optcard.sel:hover { background: var(--bg-accent); border-color: var(--border-accent); }
-  .optcard.sel .p3 { color: var(--interactive-link); }
-  .optcard.sel { flex-direction: column; align-items: stretch; gap: 0; }
+  .optcard.sel { cursor: default; padding: 8px 8px 8px 16px; min-height: 54px; background: var(--bg-surface); border-color: var(--border-strong); box-shadow: 0 0 0 1px var(--border-strong); }
+  .optcard.sel:hover { background: var(--bg-surface); border-color: var(--border-strong); }
+  .optcard.sel .p3 { color: var(--text-secondary); }
+  .optcard.sel { align-items: center; padding: 8px; padding-left: 16px; }
+  .optcard .selmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
+  .optcard.sel > .ts-btn, .optcard.sel > button { flex: none; margin-left: auto; }
   .optcard .selrow { display: flex; gap: 12px; align-items: center; min-height: 36px; }
   .optcard.withregion { padding-bottom: 12px; }
   .optcard .selrow > span.txt { display: flex; flex-direction: column; gap: 4px; flex: 1; }
-  .optcard .selrow > span.txt { flex: 0 1 auto; min-width: 0; }
-  .optcard .selregion { flex: 1 0 auto; margin-left: auto; width: 232px; color: var(--text-primary); }
-  .optcard .selregion * { color: var(--text-primary); }
-  .optcard .selregion .ts-editable__label { white-space: nowrap; overflow: visible; }
-  .optcard.sel:has(.selregion) { padding-top: 10px; padding-bottom: 10px; }
+  .optcard .selregion { margin-left: 32px; max-width: 320px; }
   .optcard > span.txt { display: flex; flex-direction: column; gap: 4px; flex: 1; }
   .optcard .chev { color: var(--text-subtle); display: flex; }
   /* Figma icons as masks, so they take the text colour in light and dark */
@@ -529,12 +527,12 @@ function useScreens(ctx, set, go, cam) {
           const c = COUNTRIES.find(x => x.value === ctx.country) || { states: [], region: 'State' };
           const ready = !t.needsRegion || !!ctx.state;
           return <div key={t.value} className="optcard sel" aria-current="true">
-            <div className="selrow">
-              <MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3">{t.description}</span></span>
+            <div className="selmain">
+              <div className="selrow"><MIcon src={t.icon} /><span className="txt"><b className="l1">{t.label}</b><span className="p3">{t.description}</span></span></div>
               {t.needsRegion && <div className="selregion"><EditableData type="select" label="Issuing Region / Subdivision / State" placeholder={`Select ${c.region.toLowerCase()}`}
                 value={ctx.state || ''} onValueChange={v => set({ state: v })} options={c.states.map(([value, label]) => ({ value, label }))} /></div>}
-              <Button variant="primary" disabled={!ready} onClick={() => { set({ idType: t.value }); ctx.allowUpload ? go('method') : go('camloading', { side: 'front', auto: true }); }}>{ctx.allowUpload ? 'Continue' : 'Capture'}</Button>
             </div>
+            <Button variant="primary" disabled={!ready} onClick={() => { set({ idType: t.value }); ctx.allowUpload ? go('method') : go('camloading', { side: 'front', auto: true }); }}>{ctx.allowUpload ? 'Continue' : 'Capture'}</Button>
           </div>; })}
       </div>}
     </div> });
